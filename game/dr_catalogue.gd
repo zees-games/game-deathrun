@@ -99,27 +99,45 @@ func _read_directory(root: String) -> int:
 
 	for file in files:
 		var path := root.path_join(file)
-		var text := FileAccess.get_file_as_string(path)
+		var got: Variant = _load_doc(path, file)
 
-		if text.is_empty():
-			refused[file] = "empty or unreadable"
+		if not got is Dictionary:
+			var why: String = got
+			refused[file] = why
 			continue
 
-		var parsed := DrCourseDoc.parse_json(text, file)
+		var doc := got as Dictionary
 
-		if not parsed.ok:
-			refused[file] = parsed.error.message
-			# WARN: a server is running without a course somebody installed, and the mapper
-			# needs the sentence. Not ERROR: every other course still plays.
-			GSLog.warn(CHANNEL, "a document was refused", {
-				"file": file, "why": parsed.error.message, "detail": parsed.error.detail,
-			})
-			continue
-
-		if _add(parsed.value, file):
+		if _add(doc, file):
 			loaded += 1
 
 	return loaded
+
+
+## The checked document in [param path] (a copy), or why it was refused. Parsed once per process while the file is
+## unchanged (GSMapDocCache, keyed by the file's stamp and the document format): every catalogue load used to parse
+## every course again, and a converted course is a few hundred kilobytes of JSON.
+static func _load_doc(path: String, file: String) -> Variant:
+	var salt := "%s|%d" % [DrCourseDoc.KIND_COURSE, DrCourseDoc.FORMAT]
+	var stamp := GSMapDocCache.stamp(path)
+	var out: Variant = GSMapDocCache.lookup(path, salt, stamp)
+	if out == null:
+		var text := FileAccess.get_file_as_string(path)
+		if text.is_empty():
+			out = "empty or unreadable"
+		else:
+			var parsed := DrCourseDoc.parse_json(text, file)
+			if parsed.ok:
+				out = parsed.value
+			else:
+				out = parsed.error.message
+				# WARN: a server is running without a course somebody installed, and the mapper
+				# needs the sentence. Not ERROR: every other course still plays.
+				GSLog.warn(CHANNEL, "a document was refused", {
+					"file": file, "why": parsed.error.message, "detail": parsed.error.detail,
+				})
+		GSMapDocCache.store(path, salt, out, stamp)
+	return (out as Dictionary).duplicate(true) if out is Dictionary else out
 
 
 func _add(doc: Dictionary, origin: String) -> bool:
