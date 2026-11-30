@@ -196,11 +196,9 @@ func _hear_death(who: DrPlayer, why: StringName) -> void:
 	var _heard := audio.on_death(who.global_position, who == player)
 
 
-## Builds every pack weapon's first-person view once on a spare under the loading cover, so the
-## first gun a map hands out or a player picks up does not load its model and fit its sight
-## mid-run. The live view model is only made at the first arming ([method _arm_locally]), with
-## ZeeViewModel's defaults, so a default one is the template. Holds the gate's `weapons` reason
-## until done; does nothing headless or once the cover is down (ZeeWeaponViewWarm.wanted).
+## Builds every pack weapon's first-person view once on a default ZeeViewModel spare under the loading cover, so
+## the first gun handed out does not load mid-run. Holds the gate's `weapons` reason until done; does nothing
+## headless or once the cover is down (ZeeWeaponViewWarm.wanted). Why a default spare: docs/comment-notes.md.
 func _warm_weapon_views() -> void:
 	if _views_warmed or camera == null or gate == null:
 		return

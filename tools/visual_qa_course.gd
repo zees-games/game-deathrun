@@ -1,14 +1,8 @@
 extends RefCounted
 
 ## The course half of Deathrun's visual QA capture (tools/visual_qa.gd; the loop is gs-game's docs/visual-qa.md): the traps and the
-## course objects, each filmed with a runner (DrFigure) in the real built course (DrCourse, drawn as a client draws it).
-##   trap_<course>_<trap>   one trap per distinct kind of parts across every shipped course, button post included. Clips:
-##                          watch (the runner stands where the trap catches somebody, the trap fires at 0.6 s) and
-##                          run (the runner runs at it from 7 m away, pressed so it is out as they arrive).
-##   object_<kind>          one of every piece kind a course is made of (mover, turntable, ramp, ball, cylinder, kill pit,
-##                          teleport) and the start pen with its gate. Clip: approach (the runner walks up to it; a mover
-##                          or turntable is ridden).
-## The first-person camera is the runner's eye, so f shows what a runner sees; t and o are gs-game's outside views.
+## course objects, each filmed with a runner (DrFigure) in the real built course. Items trap_<course>_<trap> and
+## object_<kind> (clips: docs/comment-notes.md); f is the runner's eye, t and o are gs-game's outside views.
 
 const DrCatalogue := preload("../game/dr_catalogue.gd")
 const DrCourse := preload("../game/dr_course.gd")
@@ -141,7 +135,7 @@ func _smooth(target: float, t: float) -> float:
 	return _y
 
 
-## The surface under [param at] found by a ray from [param top] down, or [param fallback] when nothing is there, so a
+## The surface under [param at] located by a ray from [param top] down, or [param fallback] when nothing is there, so a
 ## runner follows a slope or stairs (a helix, a ramp) instead of sinking into it or hovering over it.
 func _surface(at: Vector3, top: float, fallback: float) -> float:
 	var world := course.get_world_3d() if course != null and course.is_inside_tree() else null

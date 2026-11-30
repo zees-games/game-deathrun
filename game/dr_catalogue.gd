@@ -3,15 +3,9 @@ extends RefCounted
 const DrCourseDoc := preload("dr_course_doc.gd")
 const DrPaths := preload("dr_paths.gd")
 
-## Every course this server can play, and which one is next.
-##
-## [b]Two sources, and the built-in one is a floor rather than a feature.[/b] The courses are
-## documents read from [member DrConfig.course_directory] — `courses/` in this repository, a
-## directory in a delivered pack. A server whose directory is missing or empty still has
-## [method practice], so it plays rather than refusing to start.
-##
-## [b]A server reads documents; a client never does.[/b] The course travels in the round's
-## first event (see [DrCourseDoc]), so nothing here runs on a connected client.
+## Every course this server can play, and which one is next: documents from [member DrConfig.course_directory],
+## with [method practice] as the floor when there are none. A server reads documents; a client never does (the course
+## travels in the round's first event). More: docs/comment-notes.md.
 
 const CHANNEL := "dr.catalogue"
 ## A local folder of extra course documents, read after the game's own (first root wins an id).
@@ -38,10 +32,8 @@ var content_kinds: PackedStringArray = PackedStringArray()
 var _order: Array[StringName] = []
 var _next: int = 0
 
-## The server's maps.yml, or null when there is none (every course rotates, as it always did).
-## gs-map's rotation file speaks GSMapDef; this catalogue holds course documents, so [member _defs]
-## mirrors the ids (built-in, directory, delivered pack and Workshop alike) and the file marks
-## `in_rotation` on the mirror. See [method rotating].
+## The server's maps.yml, or null when there is none (then every course rotates). [member _defs] mirrors the
+## course ids as GSMapDef so the rotation file can mark `in_rotation` on them. See [method rotating].
 var rotation_file: GSMapRotationFile = null
 var _defs: GSMapCatalogue = GSMapCatalogue.new()
 var _rotation: GSMapRotation = GSMapRotation.of(_defs)
@@ -115,8 +107,8 @@ func _read_directory(root: String) -> int:
 
 
 ## The checked document in [param path] (a copy), or why it was refused. Parsed once per process while the file is
-## unchanged (GSMapDocCache, keyed by the file's stamp and the document format): every catalogue load used to parse
-## every course again, and a converted course is a few hundred kilobytes of JSON.
+## unchanged (GSMapDocCache, keyed by the file's stamp and the document format), so a catalogue load does not parse
+## every course again; a converted course is a few hundred kilobytes of JSON.
 static func _load_doc(path: String, file: String) -> Variant:
 	var parse := func(text: String, origin: String) -> GSResult: return DrCourseDoc.parse_json(text, origin)
 	var salt := "%s|%d" % [DrCourseDoc.KIND_COURSE, DrCourseDoc.FORMAT]
@@ -146,16 +138,9 @@ func _rebuild_order() -> void:
 	_next = 0
 
 
-## Takes the courses subscribed packs provide, for the index's current session only. Opt-in.
-## A pack's map is a [b]course document[/b] (the JSON `courses/` holds, see its README) named
-## by the entry's `scene` path, with `map_kind` one of [param accepted_kinds] ("*" is every kind,
-## empty none). The document is the whole map: the traps, the buttons, the runners' start and
-## the activators' walkway all come from it, so a pack ships no code and the game needs no
-## second format.
-##
-## [b]Synced on every read rather than copied once[/b]: the index filters by its current
-## session, so a game that goes online loses them with no signal to miss.
-## [method playable_courses] is the read everything goes through.
+## Takes the courses subscribed packs provide, for the index's current session only. Opt-in; a pack's map is a
+## course document with `map_kind` in [param accepted_kinds] ("*" every kind, empty none). Synced on every read
+## through [method playable_courses], not copied once (why: docs/comment-notes.md).
 func follow_content(index: GSContentIndex, accepted_kinds: PackedStringArray = PackedStringArray()) -> void:
 	content_index = index
 	content_kinds = accepted_kinds
@@ -342,10 +327,9 @@ func in_rotation(id: StringName) -> bool:
 	return def != null and def.in_rotation
 
 
-## What the ballot, a nomination and the next-course draw may offer: [method playable_courses]
-## less the courses maps.yml leaves out. A course left out stays [i]playable[/i] (the map menu
-## and an admin's change load it). With no file, or a file that leaves nothing, it is
-## [method playable_courses].
+## What the ballot, a nomination and the next-course draw may offer: [method playable_courses] less the courses
+## maps.yml leaves out (those stay [i]playable[/i] from the map menu and an admin's change). With no file, or a file
+## that leaves nothing, it is [method playable_courses].
 func rotating(allowed: PackedStringArray) -> Array[StringName]:
 	var every := playable_courses(allowed)
 
@@ -370,12 +354,9 @@ func note_played(id: StringName) -> void:
 		_rotation.note_played(id)
 
 
-## The next course: drawn from [param stream] when shuffling, in order otherwise. A maps.yml with
-## rotations replaces both: its rotation's mode (`random` with a cooldown, or `cycle`) and
-## written order decide.
-##
-## [b]Never the same course twice running when there is a choice[/b], because a shuffle that
-## repeats is the thing every player notices first and reports as the rotation being broken.
+## The next course: drawn from [param stream] when shuffling, in order otherwise; a maps.yml with rotations
+## replaces both (`random` with a cooldown, or `cycle`). Never the same course twice running when there is a
+## choice: players read a repeat as a broken rotation.
 func next_course(allowed: PackedStringArray, shuffle: bool, stream: GSRandomStream,
 		previous: StringName) -> Dictionary:
 	if has_rotation_file():
@@ -430,25 +411,15 @@ func describe_lines() -> PackedStringArray:
 	return lines
 
 
-# --- The one built in ---------------------------------------------------------
+# The one built in.
 
 ## Tests only: loose physics props (gs-props' toys) to put on the practice course; empty in play.
 static var practice_toys: Array = []
 
 
-## Five traps of five shapes, a corridor for the activator above them, and a room to settle
-## it in.
-##
-## [b]Written here rather than shipped as a file,[/b] so a server with no course directory at
-## all — a fresh clone, a suite — has something to play, and the suites have a course whose
-## every number is in front of them. The suites lean on these numbers: the trapdoor is at
-## z -10..-16, the spike wall at -19..-23, the crusher at -25.5..-28.5, the stepping blocks at
-## -31.5..-39.5 and the fire at -44..-48.
-##
-## The runners' corridor is six metres wide on x -3..3 with its floor at y 0. The activators'
-## walkway runs beside it at y 3, on x 3.75..8.75, level with the top of the runners' right
-## wall, so an activator at the rail looks straight down into the corridor; a thin rail and an
-## invisible clip above the wall keep them out of it.
+## Five traps of five shapes, a corridor for the activator above them, and a room to settle it in. Written here
+## so a server with no course directory still plays; the suites lean on its numbers (trap z ranges and the
+## corridor and walkway layout: docs/comment-notes.md).
 static func practice() -> Dictionary:
 	var pieces: Array = _practice_pieces()
 	var traps: Array = _practice_traps()

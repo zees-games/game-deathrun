@@ -1,12 +1,8 @@
 extends GSGameVisualQaCapture
 
-## Deathrun's visual QA capture (the loop is gs-game's docs/visual-qa.md). Two kinds of item, each recorded frame by frame
-## at --fps in three views (f first person, t behind-right, o an opponent in front):
-##   person_<letter>  one of the six people (DrFigure) idling, walking, running, crouching, jumping; f is a rival's eye a few metres in front.
-##   trap_*, object_*  the course's traps and objects with a runner in the built course (visual_qa_course.gd).
-##   weapon_<id>      a weapon of the game's default pool: f is the real view model (ZeeViewModel with its arms) at the eye,
-##                    t and o draw the person holding it (DrFigure.hold) through draw, fire and reload.
-## The outside views and frame saving are gs-game's GSGameVisualQaViews, through GSGameVisualQaCapture.
+## Deathrun's visual QA capture (the loop is gs-game's docs/visual-qa.md), each item recorded frame by frame at --fps
+## in three views (f first person, t behind-right, o an opponent in front). Items: person_<letter>, trap_*, object_*
+## (visual_qa_course.gd) and weapon_<id>; what each shows is in docs/comment-notes.md.
 
 const DrFigure := preload("../game/dr_figure.gd")
 const DrCatalogue := preload("../game/dr_catalogue.gd")

@@ -127,22 +127,8 @@ func _snap(feet: Vector3) -> Vector3:
 
 
 ## Hands gs-combat the two callables that make shot lag compensation real (the sibling of the hull rewind below: that one moves hulls for a mover, this one moves entities for a shot).
-##
-## [b]Two lines, and without them the setting is a lie.[/b] gs-combat names no gs-net type
-## — the whole point of the seam — so it takes a rewind and a restore as [Callable]s and,
-## unset, says so once at boot and then resolves every shot against the present anyway. A
-## game that left the flag on and the callables unset would report lag compensation as
-## enabled, do nothing, and cost the next reader an afternoon; this family calls that
-## "produced correctly and consumed by nothing" and it is its second most repeated bug.
-##
-## gs-net already records the history: `GSNetManager.server_tick` calls
-## `history.record(identities, tick)` once a snapshot. There is nothing to build.
-##
-## [b]The shooter is not excluded, and that is safe here rather than an oversight.[/b]
-## `GSNetHistory.rewind` can leave one entity alone so that rewinding does not move the
-## shooter's own muzzle — but `resolve_shot` fixes `shot.origin` before it rewinds anything,
-## so the muzzle has already been decided, and the resolver refuses self damage separately.
-## What excluding would buy is one fewer entity moved and put back.
+## Without them gs-combat resolves every shot against the present while the flag still reads on. The shooter is
+## not excluded on purpose (`resolve_shot` fixes the origin first). Why: docs/comment-notes.md.
 static func wire_combat(game: Object, net: GSNetManager) -> void:
 	if game.combat == null or net == null:
 		return
