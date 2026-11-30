@@ -340,6 +340,7 @@ func _adopt(candidate: DrPlayer) -> void:
 	if gate != null:
 		gate.freeze(player)
 	_build_camera()
+	_warm_weapon_views()
 	if platform != null:
 		_suspend_input(platform.is_input_blocked())
 
@@ -718,17 +719,6 @@ func _arm_locally(weapon_id: StringName = &"") -> void:
 	)
 
 	_select_locally(weapon_id)
-
-
-## Puts the weapon just picked up in hand, on its own slot, here and in what is sent.
-func _select_locally(weapon_id: StringName) -> void:
-	if weapons == null or weapon_id == &"":
-		return
-
-	var def := weapons.arsenal.catalogue.get_def(weapon_id)
-
-	if def != null:
-		_slot = def.slot
 
 
 func _give_locally(weapon_id: StringName) -> void:

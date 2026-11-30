@@ -205,6 +205,14 @@ func _test_the_client_settings() -> void:
 	_check(covered and platform.is_shown() and not platform.is_input_blocked() and platform.console != null,
 		"the loading cover is up at the start and lifts once the player is in, with the console built",
 		str(platform.describe()) if platform != null else "no platform")
+	# The weapon views are warmed once under the cover; headless the warm draws nothing, so it
+	# never starts and holds nothing (ZeeWeaponViewWarm.wanted), and each model is built once.
+	var rifle := ZeeWeaponArtTable.get_art(ZeeWeaponIds.RIFLE)
+	var arts := ZeeWeaponViewWarm.arts_for([ZeeWeaponIds.RIFLE, ZeeWeaponIds.RIFLE, ZeeWeaponIds.PISTOL])
+	_check(bool(client.get("_views_warmed")) and client.get_node_or_null("WeaponViewWarm") == null \
+		and not platform.gate.is_holding(&"weapons") and rifle != null and arts.size() == 2,
+		"the weapon views warm once under the cover: nothing held headless, each model once",
+		"warmed %s, arts %d" % [client.get("_views_warmed"), arts.size()])
 
 	var settings: Variant = client.get("settings")
 	var camera: Camera3D = client.get("camera")

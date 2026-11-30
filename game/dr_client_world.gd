@@ -196,6 +196,36 @@ func _hear_death(who: DrPlayer, why: StringName) -> void:
 	var _heard := audio.on_death(who.global_position, who == player)
 
 
+## Builds every pack weapon's first-person view once on a spare under the loading cover, so the
+## first gun a map hands out or a player picks up does not load its model and fit its sight
+## mid-run. The live view model is only made at the first arming ([method _arm_locally]), with
+## ZeeViewModel's defaults, so a default one is the template. Holds the gate's `weapons` reason
+## until done; does nothing headless or once the cover is down (ZeeWeaponViewWarm.wanted).
+func _warm_weapon_views() -> void:
+	if _views_warmed or camera == null or gate == null:
+		return
+	_views_warmed = true
+	var template := ZeeViewModel.new()
+	var warm := ZeeWeaponViewWarm.new()
+	warm.name = "WeaponViewWarm"
+	add_child(warm)
+	var ids := DrPlayer.weapon_catalogue().ids()
+	if not warm.begin(gate, camera, template, ZeeWeaponViewWarm.arts_for(ids), GSLoadBudget.loader_threads_usable()):
+		warm.free()
+	template.free()
+
+
+## Puts the weapon just picked up in hand, on its own slot, here and in what is sent.
+func _select_locally(weapon_id: StringName) -> void:
+	if weapons == null or weapon_id == &"":
+		return
+
+	var def := weapons.arsenal.catalogue.get_def(weapon_id)
+
+	if def != null:
+		_slot = def.slot
+
+
 func _disarm_locally() -> void:
 	if weapons != null:
 		player.remove_child(weapons)

@@ -69,6 +69,8 @@ var _killcam_sec: float = -1.0
 
 ## The server's `mp_killview_camera` ([enum GSKillViewRules.Camera]); the eye until it has said.
 var _killcam_camera: int = GSKillViewRules.Camera.EYE
+## True once the weapon views have been built under the cover ([code]_warm_weapon_views[/code]).
+var _views_warmed: bool = false
 var _round_ending: bool = false
 var _round_end_number: int = 0
 var _round_end_why: String = ""
