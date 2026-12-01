@@ -59,9 +59,7 @@ func _build_world() -> void:
 	var lighting := Node3D.new()
 	lighting.name = "Lighting"
 	add_child(lighting)
-	var sun := GSLightRig.apply(lighting, GSLightDocument.from_dictionary(light_document(theme)), light_profile())
-	if sun != null:
-		sun.shadow_blur = 1.5
+	var _sun := GSLightRig.apply(lighting, GSLightDocument.from_dictionary(light_document(theme)), light_profile())
 
 	for node in lighting.get_children():
 		if node is WorldEnvironment and (node as WorldEnvironment).environment.sky != null:
@@ -131,6 +129,8 @@ static func light_profile() -> GSLightProfile:
 	# On in the browser too, unlike `web()`: a course is a few hundred boxes, and a trap's
 	# shadow on the floor is how a runner sees where it is.
 	p.sun_shadows = true
+	# Softer edges than Godot's 1.0 (gs-lighting API 11; the rig applies it to the sun).
+	p.sun_shadow_blur = 1.5
 	return p
 
 

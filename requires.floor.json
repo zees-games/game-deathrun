@@ -3,6 +3,7 @@
   "addons": {
     "gs_cloud": 41,
     "gs_core": 56,
+    "gs_lighting": 11,
     "gs_map": 37,
     "gs_mobile": 1,
     "gs_player_char": 53,
