@@ -1,4 +1,4 @@
-extends CanvasLayer
+extends GSGameHud
 
 const DrGame := preload("dr_game.gd")
 const DrWeaponIcons := preload("dr_weapon_icons.gd")
@@ -35,7 +35,6 @@ var _role: Label = null
 var vitals: GSVitals = null
 var _field: Label = null
 var _course: Label = null
-var _shout: Label = null
 var _traps: Label = null
 ## What the use key would do now, at a button: gs-ui's [GSKeyPrompt], the trap's name
 ## with the key drawn as a key, or "<trap> — spent" with none.
@@ -49,28 +48,17 @@ var use_key: Key = KEY_E
 ## put it on the InputMap; [member use_key] until then.
 var use_action: StringName = &""
 
-## What a player who is out is looking at, and the keys that change it. Empty while playing.
-var watching_label: Label = null
 var _bar_back: ColorRect = null
 var _bar_fill: ColorRect = null
-var _root: Control = null
-
-## Seconds left of the big shouted line in the middle of the screen.
-var _shout_for: float = 0.0
-
-## An administrator's `blind`, over the world and under the HUD's numbers. See mg-wipeout: a
-## blind takes the game away, not the player's bearings, and black rather than white.
-var blind_overlay: ColorRect = null
-
-const BLIND_FADE_SEC := 0.25
-
-const BLIND_COLOUR := Color(0.01, 0.01, 0.015)
 
 const READY_COLOUR := Color(0.55, 0.95, 0.55)
 const SPENT_COLOUR := Color(0.70, 0.40, 0.38)
 
 ## Seconds left at which the clock turns red.
 const LOW_CLOCK_SEC := 10.0
+
+## [method changed] slot for the field count line.
+const FIELD_LINE := 0
 
 ## The course name's pale blue, which is also the glance pieces' highlight.
 const COURSE_COLOUR := Color(0.80, 0.88, 0.98)
@@ -88,19 +76,8 @@ static func piece_theme() -> Theme:
 	return t
 
 
-## The Escape menu, whose theme this HUD follows (gs-menu's `follow_hud`). Duck-typed and
-## called by name, for a client shell older than gs-menu 7.
-var _menu: Object = null
-
-
-func follow_menu(menu: Object) -> void:
-	_menu = menu
-	_follow()
-
-
-func _follow() -> void:
-	if _root != null and _menu != null and _menu.has_method(&"follow_hud"):
-		_menu.call(&"follow_hud", _root, piece_theme())
+func _hud_theme() -> Theme:
+	return piece_theme()
 
 
 ## The prompt's theme while the button in front of the activator is spent: the trap's name
@@ -157,23 +134,8 @@ func follow_hands(hands: ZeeViewModel) -> void:
 
 
 func _build() -> void:
-	# A full-rect Control between the CanvasLayer and the labels: a CanvasLayer is not a
-	# Control and does not lay its children out, so anchors on a Label parented straight to one
-	# resolve against nothing. game-buses-from-hell's first render.
-	_root = Control.new()
-	_root.name = "Screen"
-	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_root)
-
-	blind_overlay = ColorRect.new()
-	blind_overlay.name = "Blind"
-	blind_overlay.color = BLIND_COLOUR
-	blind_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	blind_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	blind_overlay.modulate.a = 0.0
-	blind_overlay.visible = false
-	_root.add_child(blind_overlay)
+	_build_screen()
+	_build_blind()
 
 	# Above the blind, below every widget: through a scoped gun at full aim the scope is the view and the HUD reads over it.
 	scope = ZeeScopeOverlay.new()
@@ -192,7 +154,7 @@ func _build() -> void:
 
 	_build_bar()
 
-	_aim_dot = _make_crosshair()
+	_aim_dot = dot_crosshair(func() -> bool: return player != null and is_instance_valid(player) and player.is_alive())
 	_root.add_child(_aim_dot)
 
 
@@ -327,35 +289,6 @@ func _build_gun_pieces() -> void:
 	hit_marker = hit_fx.marker
 
 
-## gs-ui's GSCrosshair as a plain dot (no arms, no spread) where the host has it (API 14), else the old square.
-func _make_crosshair() -> Control:
-	if GSAddonApi.build_level("gs_ui") >= 14:
-		var shape: Variant = GSCrosshair
-		var cross := (shape as GDScript).new() as Control
-		cross.name = "Crosshair"
-		cross.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		cross.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		cross.set(&"length", 0.0)
-		cross.set(&"base_gap", 0.0)
-		cross.set(&"dot_radius", 3.0)
-		cross.set(&"colour", Color(1.0, 1.0, 1.0, 0.75))
-		cross.set(&"outline", false)
-		cross.set(&"dynamic", false)
-		cross.set(&"alive_source", func() -> bool: return player != null and is_instance_valid(player) and player.is_alive())
-		return cross
-
-	var dot := ColorRect.new()
-	dot.name = "Crosshair"
-	dot.color = Color(1.0, 1.0, 1.0, 0.75)
-	dot.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	dot.offset_left = -3.0
-	dot.offset_top = -3.0
-	dot.offset_right = 3.0
-	dot.offset_bottom = 3.0
-	dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return dot
-
-
 ## The bar along the bottom: how much of the course is behind a runner.
 func _build_bar() -> void:
 	_bar_back = ColorRect.new()
@@ -379,32 +312,6 @@ func _build_bar() -> void:
 	_bar_fill.offset_bottom = -30.0
 	_bar_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_bar_fill)
-
-
-func _label(size: int) -> Label:
-	var label := Label.new()
-	label.add_theme_font_size_override("font_size", size)
-	# An outline rather than a panel behind it: readable over ice, stone and sky alike. Its
-	# colour and the words' are the menu theme's, which a Label under the root takes.
-	label.add_theme_constant_override("outline_size", 6)
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_root.add_child(label)
-	return label
-
-
-## The spectator line, or an empty string to take it away. See [DrSpectate.line_for].
-func set_watching(text: String) -> void:
-	if watching_label != null:
-		watching_label.text = text
-
-
-## One line in the middle of the screen, for a few seconds.
-func shout(text: String, seconds: float = 3.5) -> void:
-	if _shout == null:
-		return
-
-	_shout.text = text
-	_shout_for = seconds
 
 
 func _process(delta: float) -> void:
@@ -435,28 +342,15 @@ func _process(delta: float) -> void:
 
 	_draw_ammo()
 
-	_field.text = "%d running · %d at the buttons" % [
-		game.alive_on(DrGame.RUNNERS), game.alive_on(DrGame.ACTIVATORS)]
+	var running_now := game.alive_on(DrGame.RUNNERS)
+	var pressing := game.alive_on(DrGame.ACTIVATORS)
+	if changed(FIELD_LINE, running_now * 1000 + pressing):
+		_field.text = "%d running · %d at the buttons" % [running_now, pressing]
 
 	_draw_traps(side)
 	_draw_bar(side)
 
-	if _shout_for > 0.0:
-		_shout_for -= delta
-
-		if _shout_for <= 0.0:
-			_shout.text = ""
-
-
-func present_blind(delta: float) -> void:
-	if blind_overlay == null:
-		return
-
-	var want := 1.0 if is_blind() else 0.0
-	blind_overlay.modulate.a = move_toward(
-		blind_overlay.modulate.a, want, maxf(delta, 0.0) / BLIND_FADE_SEC
-	)
-	blind_overlay.visible = blind_overlay.modulate.a > 0.0
+	tick_shout(delta)
 
 
 func is_blind() -> bool:
