@@ -1,6 +1,7 @@
 {
   "format": 1,
   "addons": {
+    "gs_audio": 26,
     "gs_cloud": 41,
     "gs_core": 56,
     "gs_lighting": 11,

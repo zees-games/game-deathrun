@@ -1,4 +1,4 @@
-extends Node
+extends GSGameAudio
 
 const DrAmbience := preload("dr_ambience.gd")
 const DrPaths := preload("dr_paths.gd")
@@ -22,6 +22,9 @@ const DrPaths := preload("dr_paths.gd")
 ##
 ## [b]The beacon's ping is not here, deliberately[/b], as in mg-smash-copter: [GSFxBeacon]
 ## synthesises its own tone, and the day real audio ships `beacon` is the id it moves to.
+##
+## The scaffolding (manager, footsteps, beds, mood director, stand-in hooks) is gs-audio's
+## [GSGameAudio]; the course's cues and the trap machinery stay here.
 
 const CHANNEL := "dr.audio"
 
@@ -62,16 +65,6 @@ const WEAPON_BEAM := &"weapon_beam"
 const WEAPON_THROW := &"weapon_throw"
 const UI_CLICK := &"ui_click"
 const UI_DENY := &"ui_deny"
-
-var manager: GSAudioManager = null
-
-## Everybody's footsteps by what they stand on, and the course's bed: gs-audio's stock
-## (Kenney's footsteps, generated beds, all CC0; the addon's stock/CREDITS.md).
-var steps: GSAudioFootsteps = null
-var ambience: GSAudioAmbience = null
-
-## Quiet moods under the course (gs-audio's stock set); the old bed plays only when none loaded.
-var ambient: GSAmbienceDirector = null
 
 ## Each course's bed and the ground it is built of, for a course document that names neither
 ## (`"ambience"` and `"surface"` in a document win). Courses are machinery: the deck is steel
@@ -151,22 +144,9 @@ static func sound_catalogue() -> GSAudioCatalogue:
 	c.add(deny)
 
 	# A body landing: gs-player-char's stock death sounds (Kenney, CC0), shipped in the addon.
-	for row: Dictionary in GSPlayerDeathSounds.rows():
-		var fall := _placed(row["id"], 45.0, 8.0, 3, 50, float(row["pitch_min"]), float(row["pitch_max"]))
-		fall.path = row["path"]
-		fall.variants = row["variants"]
-		fall.gain_db = float(row["gain_db"])
-		fall.cooldown_ms = int(row["cooldown_ms"])
-		c.add(fall)
-
+	var _falls := GSGameAudio.add_rows(c, GSPlayerDeathSounds.rows(), 45.0, 8.0, 3, 50)
 	# The course's toys: gs-props' stock toy sounds (Kenney, CC0), shipped in the addon.
-	for row: Dictionary in GSPropBodySounds.rows():
-		var toy := _placed(row["id"], float(row["distance"]), 6.0, 3, 30, float(row["pitch_min"]), float(row["pitch_max"]))
-		toy.path = row["path"]
-		toy.variants = row["variants"]
-		toy.gain_db = float(row["gain_db"])
-		toy.cooldown_ms = int(row["cooldown_ms"])
-		c.add(toy)
+	var _toys := GSGameAudio.add_rows(c, GSPropBodySounds.rows(), 0.0, 6.0, 3, 30)
 
 	return c
 
@@ -298,82 +278,38 @@ static func _placed(
 	pitch_min: float,
 	pitch_max: float
 ) -> GSAudioDef:
-	var def := GSAudioDef.new()
-	def.id = id
-	def.path = "%s/%s.ogg" % [SOUND_DIR, String(id)]
-	def.kind = GSAudioDef.Kind.POSITIONAL_3D
-	def.bus = &"SFX"
-	def.max_distance = max_distance
-	def.unit_size = unit_size
-	def.max_concurrent = concurrent
-	def.priority = priority
-	def.pitch_min = pitch_min
-	def.pitch_max = pitch_max
-	return def
+	return GSGameAudio.make_placed_def(id, SOUND_DIR, max_distance, unit_size, concurrent, priority, pitch_min, pitch_max)
 
 
 static func _flat(id: StringName, bus: StringName, concurrent: int, priority: int) -> GSAudioDef:
-	var def := GSAudioDef.new()
-	def.id = id
-	def.path = "%s/%s.ogg" % [SOUND_DIR, String(id)]
-	def.bus = bus
-	def.max_concurrent = concurrent
-	def.priority = priority
-	return def
+	return GSGameAudio.make_flat_def(id, SOUND_DIR, bus, concurrent, priority)
 
 
 # --- Building ---------------------------------------------------------------
 
 func setup() -> GSResult:
-	manager = GSAudioManager.new()
-	manager.name = "Audio"
-	manager.catalogue = sound_catalogue()
-	manager.mixer = GSAudioMixer.new()
-	# Not published: a client and a server in one process, which every suite here is, would
-	# otherwise fight over one registry name — and nothing looks this up by name anyway.
-	manager.register_as_service = false
-	# Two traps, a death and a firefight at once is the busiest this game gets.
-	manager.voices = 24
+	# Two traps, a death and a firefight at once is the busiest this game gets (24 voices).
 	# Measured toward the family's -17 LUFS (gs-audio docs/loudness.md): a 40 s stand-in run
 	# on the practice course read -19.7 LUFS integrated with the beds and steps in; -18.0 after.
 	# Once the stand-in turned off walls (2026-10-12): a run is as loud as the runner is alive,
 	# so it swings with how soon a trap gets it (-21.7 at +3.5 with the camera at 45 m, -18.5
 	# at 145 m). At +6.5: -17.1, -17.1 and -18.9 (camera 165, 166 and 95 m).
-	manager.loudness_trim_db = 6.5
-	add_child(manager)
-
-	var ready_now := manager.setup()
+	var ready_now := setup_manager(sound_catalogue(), 24, 6.5, "deathrun audio")
 
 	if not ready_now.ok:
-		return ready_now.wrap("deathrun audio")
+		return ready_now
 
-	steps = GSAudioFootsteps.new()
-	steps.name = "Footsteps"
-	steps.manager = manager
-	add_child(steps)
-	ambience = GSAudioAmbience.new()
-	ambience.name = "Ambience"
-	ambience.manager = manager
-	ambience.fallback_bed = &"amb_industrial"
-	add_child(ambience)
-	ambient = GSAmbienceDirector.new()
-	ambient.name = "Ambient"
-	ambient.manager = manager
-	ambient.default_mood = DrAmbience.DEFAULT_MOOD
+	setup_footsteps()
+	setup_beds(&"amb_industrial")
+	setup_moods(DrAmbience.DEFAULT_MOOD, DrAmbience.make_rules())
 	ambient.prefix_moods = DrAmbience.PREFIX_MOODS
-	ambient.rules = DrAmbience.make_rules()
-	ambient.beds = ambience
-	add_child(ambient)
-	var _moods := ambient.setup()
-	ambient.follow_settings(null)
 
-	# Only on a real sink: the manager has already decided whether there is a device, and a
-	# headless process has nothing to bake for.
-	var godot_sink := manager.sink as GSAudioSinkGodot
+	# Only on a real sink: a headless process has nothing to bake for.
+	var sink := godot_sink()
 
-	if godot_sink != null:
-		godot_sink.bank = GSAudioSynth.bank(manager.catalogue, sound_recipes())
-		_bake_machinery(godot_sink.bank, manager.catalogue)
+	if sink != null:
+		sink.bank = GSAudioSynth.bank(manager.catalogue, sound_recipes())
+		_bake_machinery(sink.bank, manager.catalogue)
 		# INFO, once: the answer to "why does it sound like that" is in this line.
 		GSLog.info(CHANNEL, "no audio files; synthesised stand-ins are in use", {
 			"ids": sound_recipes().size(), "dir": SOUND_DIR,
@@ -382,21 +318,12 @@ func setup() -> GSResult:
 	return GSResult.success(null)
 
 
-## Where the ears are, once a frame. The camera, which is the spectator's camera too.
-func listen_from(at: Vector3) -> void:
-	if manager != null:
-		manager.listener_position = at
-
-
-## A course arrived: its bed and its ground.
+## A course arrived: its bed and its ground (the document's `ambience`/`surface` win).
 func on_course(id: StringName, doc: Dictionary) -> void:
 	var row: Array = COURSE_SOUND.get(id, [&"amb_industrial", &"concrete"])
-	if steps != null:
-		steps.default_surface = StringName(str(doc.get("surface", row[1])))
-	if ambient != null and ambient.has_moods():
+	if has_moods():
 		ambient.on_map(id, doc)
-	elif ambience != null:
-		ambience.set_map_bed(StringName(str(doc.get("ambience", row[0]))))
+	on_map(StringName(str(doc.get("ambience", row[0]))), StringName(str(doc.get("surface", row[1]))))
 
 
 ## Everybody on the course steps, once a frame: the players this client knows, bots included.
@@ -407,65 +334,47 @@ func keep_walkers(bodies: Array) -> void:
 
 ## [param spec] is the trap's document; without one it is the generic impact.
 func on_trap(at: Vector3, spec: Dictionary = {}) -> bool:
-	return _at(trap_sound(spec) if not spec.is_empty() else TRAP, at)
+	return play_at_point(trap_sound(spec) if not spec.is_empty() else TRAP, at)
 
 
 func on_finish(mine: bool) -> bool:
-	return _flat_play(FINISH) if mine else false
+	return play_flat(FINISH) if mine else false
 
 
 func on_countdown() -> bool:
-	return _flat_play(COUNTDOWN)
+	return play_flat(COUNTDOWN)
 
 
 func on_gate() -> bool:
-	return _flat_play(GATE)
+	return play_flat(GATE)
 
 
 func on_death(at: Vector3, mine: bool) -> bool:
 	if mine:
-		return _flat_play(YOU_ARE_OUT)
+		return play_flat(YOU_ARE_OUT)
 
-	return _at(PLAYER_DOWN, at)
+	return play_at_point(PLAYER_DOWN, at)
 
 
 func on_round(began: bool) -> bool:
-	return _flat_play(ROUND_START if began else ROUND_END)
+	return play_flat(ROUND_START if began else ROUND_END)
 
 
 func on_showdown() -> bool:
-	return _flat_play(SHOWDOWN)
+	return play_flat(SHOWDOWN)
 
 
 func on_weapon(at: Vector3, kind: int) -> bool:
 	var id := weapon_sound(kind)
-	return _at(id, at) if id != &"" else false
+	return play_at_point(id, at) if id != &"" else false
 
 
 func click() -> bool:
-	return _flat_play(UI_CLICK)
+	return play_flat(UI_CLICK)
 
 
 func deny() -> bool:
-	return _flat_play(UI_DENY)
-
-
-## A dead body's sound (gs-player-char's ragdolls), where it landed.
-## A toy's sound (gs-props' toys): a bounce, a knock, where it happened.
-func on_toy(id: StringName, at: Vector3, strength: float) -> bool:
-	return _at(id, at, clampf(strength, 0.25, 1.0))
-
-
-func on_body(id: StringName, at: Vector3, volume: float) -> bool:
-	return _at(id, at, clampf(volume, 0.3, 1.0))
-
-
-func _at(id: StringName, at: Vector3, volume: float = 1.0) -> bool:
-	return manager != null and manager.play_at(id, at, volume) != 0
-
-
-func _flat_play(id: StringName) -> bool:
-	return manager != null and manager.play(id) != 0
+	return play_flat(UI_DENY)
 
 
 # --- The machinery, synthesised ---------------------------------------------------
