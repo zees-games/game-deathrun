@@ -12,7 +12,6 @@ game/dr_catalogue.gd	32
 game/dr_client.gd	185
 game/dr_client_base.gd	40
 game/dr_course_doc.gd	30
-game/dr_figure.gd	75
 game/dr_game.gd	32
 game/dr_hud.gd	34
 game/dr_kill_pov_view.gd	51
