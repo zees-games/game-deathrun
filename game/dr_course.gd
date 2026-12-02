@@ -1009,39 +1009,38 @@ func pose_at(tick: int) -> void:
 func pose_at_time(seconds: float) -> void:
 	_posed_time = seconds
 	_posed_tick = -2147483648
-
 	for piece in pieces:
 		if bool(piece["moving"]):
 			_place(piece["node"], transform_of(piece, seconds))
-
+	var live := is_inside_tree()
 	for index in range(traps.size()):
 		var trap: Dictionary = traps[index]
 		var e := trap_extension(index, seconds)
 		var running := _running(index, seconds)
+		var ready := trap_ready(index, int(roundf(seconds * float(maxi(tick_rate, 1)))))
+		var since := _since(index, seconds)
+		# A trap's drawing depends on these four numbers alone: one at rest was last posed to the same four,
+		# so its colliders, tell and button are already placed. Trusted only once the stage is in the tree.
+		var key := Vector4(e, running, float(int(since * 10.0)) if since >= 0.0 else -1.0, float(ready))
+		if live and trap.get("posed", Vector4.INF) == key:
+			continue
+		trap["posed"] = key if live else Vector4.INF
 
 		for part: Dictionary in trap["parts"]:
 			var node: Node3D = part["node"]
-
 			if not is_instance_valid(node):
 				continue
-
 			if bool(part["moving"]):
 				_place(node, part_transform(part["spec"], e, running))
-
-			# A hazard that switches on is drawn only while it is on, so what a runner sees is
-			# what kills: a sheet of fire that was always drawn would be a sheet of fire they
-			# learn to walk through.
+			# A hazard that switches on is drawn only while it is on, so what a runner sees is what kills.
 			if bool(part["switched"]):
 				node.visible = e >= 0.5
 
 		_draw_tell(index, seconds)
 
 		var cap := (trap["button"] as Node3D).get_node_or_null(^"Cap") as MeshInstance3D
-
 		if cap != null:
-			cap.material_override = _button_material(
-				trap_ready(index, int(roundf(seconds * float(maxi(tick_rate, 1)))))
-			)
+			cap.material_override = _button_material(ready)
 
 
 static var _tell_overlay: StandardMaterial3D = null
