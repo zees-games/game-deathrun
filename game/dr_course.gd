@@ -1018,27 +1018,38 @@ func pose_at_time(seconds: float) -> void:
 		var e := trap_extension(index, seconds)
 		var running := _running(index, seconds)
 		var ready := trap_ready(index, int(roundf(seconds * float(maxi(tick_rate, 1)))))
-		var since := _since(index, seconds)
-		# A trap's drawing depends on these four numbers alone: one at rest was last posed to the same four,
-		# so its colliders, tell and button are already placed. Trusted only once the stage is in the tree.
-		var key := Vector4(e, running, float(int(since * 10.0)) if since >= 0.0 else -1.0, float(ready))
-		if live and trap.get("posed", Vector4.INF) == key:
+		var lit := is_telling(index, seconds) and int(_since(index, seconds) * 10.0) % 2 == 0
+
+		# Skip a trap whose pose inputs (extension, spin, tell flash, button colour) are unchanged.
+		var key := Vector4(e, running, 1.0 if lit else 0.0, 1.0 if ready else 0.0)
+
+		if trap.has("pose_key") and (trap["pose_key"] as Vector4) == key:
 			continue
-		trap["posed"] = key if live else Vector4.INF
+
+		trap["pose_key"] = key
 
 		for part: Dictionary in trap["parts"]:
 			var node: Node3D = part["node"]
+
 			if not is_instance_valid(node):
 				continue
+
 			if bool(part["moving"]):
 				_place(node, part_transform(part["spec"], e, running))
-			# A hazard that switches on is drawn only while it is on, so what a runner sees is what kills.
+
+			# A hazard that switches on is drawn only while it is on, so what a runner sees is
+			# what kills: a sheet of fire that was always drawn would be a sheet of fire they
+			# learn to walk through.
 			if bool(part["switched"]):
 				node.visible = e >= 0.5
 
-		_draw_tell(index, seconds)
+		_draw_tell(index, lit)
 
-		var cap := (trap["button"] as Node3D).get_node_or_null(^"Cap") as MeshInstance3D
+		if not trap.has("cap"):
+			trap["cap"] = (trap["button"] as Node3D).get_node_or_null(^"Cap")
+
+		var cap := trap["cap"] as MeshInstance3D
+
 		if cap != null:
 			cap.material_override = _button_material(ready)
 
@@ -1049,25 +1060,14 @@ static var _tell_overlay: StandardMaterial3D = null
 ## The tell: from the press until the parts move, every part of the trap flashes red, as an
 ## overlay on whatever it is drawn in. Drawing only, never the parts' poses: a trapdoor that
 ## shook would carry whoever stood on it, and a runner reading the tell must not be moved by it.
-func _draw_tell(index: int, seconds: float) -> void:
+func _draw_tell(index: int, lit: bool) -> void:
 	var trap: Dictionary = traps[index]
-	var timing: Dictionary = (trap["spec"] as Dictionary)["timing"]
-	var tell := float(timing.get("tell", 0.0))
-
-	if tell <= 0.0:
-		return
-
-	var since := _since(index, seconds)
-	var telling := since >= 0.0 and since < float(timing["delay"])
 
 	if _tell_overlay == null:
 		_tell_overlay = StandardMaterial3D.new()
 		_tell_overlay.albedo_color = Color(1.0, 0.1, 0.05, 0.55)
 		_tell_overlay.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		_tell_overlay.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-
-	# Flashing, not steady: on for a tenth, off for a tenth.
-	var lit := telling and int(since * 10.0) % 2 == 0
 
 	if not trap.has("meshes"):
 		var found: Array = []
