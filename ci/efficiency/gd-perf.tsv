@@ -112,7 +112,7 @@ game/dr_course.gd::_collect_bodies::untyped_array	1
 game/dr_course.gd::_compute_trap_zone::untyped_array	2
 game/dr_course.gd::_draw_tell::alloc	1
 game/dr_course.gd::_draw_tell::node_lookup	1
-game/dr_course.gd::_draw_tell::untyped_array	3
+game/dr_course.gd::_draw_tell::untyped_array	2
 game/dr_course.gd::_index_pieces::alloc	1
 game/dr_course.gd::_index_pieces::string_build	1
 game/dr_course.gd::_index_pieces::untyped_array	1
@@ -297,7 +297,6 @@ game/dr_game_state.gd::<members>::untyped_array	9
 game/dr_game_state.gd::step_against_view::dynamic_call	1
 game/dr_hud.gd::_draw_ammo::dynamic_call	1
 game/dr_hud.gd::_draw_traps::string_build	1
-game/dr_hud.gd::_follow::dynamic_call	2
 game/dr_hud.gd::_phase_line::string_build	2
 game/dr_hud.gd::_process::dynamic_call	1
 game/dr_hud.gd::_process::string_build	2

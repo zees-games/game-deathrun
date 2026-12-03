@@ -615,7 +615,8 @@ func _make_trap(index: int, spec: Dictionary) -> void:
 	var button := _make_button(spec["button"])
 	root.add_child(button)
 
-	traps.append({"spec": spec, "node": root, "parts": parts, "button": button})
+	var settle := maxf(duration(spec["timing"]), float(spec["cooldown"]))
+	traps.append({"spec": spec, "node": root, "parts": parts, "button": button, "settle": settle, "settled_on": -2})
 
 
 ## A post with a cap on it, where the activator presses. Not solid: it is in a corridor
@@ -1012,44 +1013,40 @@ func pose_at_time(seconds: float) -> void:
 	for piece in pieces:
 		if bool(piece["moving"]):
 			_place(piece["node"], transform_of(piece, seconds))
-	var live := is_inside_tree()
+	var rate := float(maxi(tick_rate, 1))
 	for index in range(traps.size()):
 		var trap: Dictionary = traps[index]
+		# A trap at rest (never pressed, or home and past its cooldown, a tick spare for the button's rounding) poses
+		# the same every frame: posed once there, then skipped before the five timing reads below.
+		var at_fire := fired[index] if index < fired.size() else -1
+		var settled := at_fire < 0 or seconds - float(at_fire) / rate >= float(trap["settle"]) + 1.0 / rate
+		if settled and int(trap["settled_on"]) == at_fire:
+			continue
+		trap["settled_on"] = at_fire if settled else -2
 		var e := trap_extension(index, seconds)
 		var running := _running(index, seconds)
 		var ready := trap_ready(index, int(roundf(seconds * float(maxi(tick_rate, 1)))))
 		var lit := is_telling(index, seconds) and int(_since(index, seconds) * 10.0) % 2 == 0
-
 		# Skip a trap whose pose inputs (extension, spin, tell flash, button colour) are unchanged.
 		var key := Vector4(e, running, 1.0 if lit else 0.0, 1.0 if ready else 0.0)
-
 		if trap.has("pose_key") and (trap["pose_key"] as Vector4) == key:
 			continue
-
 		trap["pose_key"] = key
-
 		for part: Dictionary in trap["parts"]:
 			var node: Node3D = part["node"]
-
 			if not is_instance_valid(node):
 				continue
-
 			if bool(part["moving"]):
 				_place(node, part_transform(part["spec"], e, running))
-
 			# A hazard that switches on is drawn only while it is on, so what a runner sees is
 			# what kills: a sheet of fire that was always drawn would be a sheet of fire they
 			# learn to walk through.
 			if bool(part["switched"]):
 				node.visible = e >= 0.5
-
 		_draw_tell(index, lit)
-
 		if not trap.has("cap"):
 			trap["cap"] = (trap["button"] as Node3D).get_node_or_null(^"Cap")
-
 		var cap := trap["cap"] as MeshInstance3D
-
 		if cap != null:
 			cap.material_override = _button_material(ready)
 
