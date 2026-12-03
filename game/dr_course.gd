@@ -150,9 +150,8 @@ static var _spent_material: StandardMaterial3D = null
 ## A round can change course inside the netcode's own tick, and freeing a body there frees
 ## something [GSNetManager.server_tick] may still be walking.
 func build(p_doc: Dictionary) -> GSResult:
-	clear()
-
 	var checked := DrCourseDoc.validate(p_doc)
+	clear(checked.ok)
 
 	if not checked.ok:
 		return checked
@@ -186,19 +185,19 @@ func build(p_doc: Dictionary) -> GSResult:
 	pose_at_time(0.0)
 	built.emit()
 
-	GSLog.debug(CHANNEL, "built", {
-		"id": id(), "pieces": pieces.size(), "traps": traps.size(),
-		"digest": DrCourseDoc.digest(doc),
-	})
+	GSLog.debug(CHANNEL, "built", {"id": id(), "pieces": pieces.size(), "traps": traps.size(), "digest": DrCourseDoc.digest(doc)})
 	return GSResult.success(self)
 
 
-## The toys, on their own layer: a loose one (a ball, a tyre) on `toy`, which the course and its
-## traps and the other toys stop and a runner never does (they walk through it and push it,
-## `DrGame._advance_toys`): a crusher or a trapdoor sends a ball flying.
+## The toys: a loose one (a ball, a tyre) on layer `toy`, which the course, its traps and the other toys stop and a
+## runner never does (it pushes them, `DrGame._advance_toys`). The box is made once: a rebuild's `clear(true)` keeps
+## it, and `reuse_toys` moves the old toys home rather than making new bodies at round start.
 func _build_toys() -> void:
-	toys = GSPropBodyBox.new()
-	toys.name = "Toys"
+	if toys == null:
+		toys = GSPropBodyBox.new()
+		toys.name = "Toys"
+		toys.reuse_toys = true
+		add_child(toys)
 	toys.authoritative = authoritative
 	toys.draw = draw_world
 	if toy_rules != null:
@@ -212,16 +211,16 @@ func _build_toys() -> void:
 		toys.solid_mask = physics.collision_mask(&"world")
 		toys.footprint_layer = physics.layer_mask(&"footprint")
 		toys.aim_mask = physics.layer_mask(&"world") | physics.layer_mask(&"toy")
-	add_child(toys)
 	var built := toys.build(doc.get("toys", []))
 	if not built.ok:
 		GSLog.warn(CHANNEL, "a map's toys would not build", {"map": String(id()), "why": built.error.message})
 
 
-func clear() -> void:
+func clear(keep_toys: bool = false) -> void:
 	for child in get_children():
-		remove_child(child)
-		child.queue_free()
+		if child != toys or not keep_toys:
+			remove_child(child)
+			child.queue_free()
 
 	pieces.clear()
 	traps.clear()
@@ -230,7 +229,7 @@ func clear() -> void:
 	_by_collider.clear()
 	doc = {}
 	baked = null
-	toys = null
+	toys = toys if keep_toys else null
 	_gate = null
 	_posed_tick = -2147483648
 	_posed_time = -1.0
