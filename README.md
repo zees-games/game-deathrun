@@ -1,6 +1,6 @@
 ![Deathrun banner](https://raw.githubusercontent.com/zees-games/game-deathrun/main/docs/banner.png)
 
-This is a game to demonstrate the capabilities of the [**GameSpice collection**](https://gamespice.net) built on-top of [Godot 4](https://godotengine.org/) and [**GameSpice**](https://gamespice.net). In this 3D game, most players are **runners** racing down a long course full of traps, while one or more **activators** stand beside it with a button for every trap and try to kill them. Whoever makes it to the end gets a weapon and fights the activators. This is inspired by the classic deathrun minigame maps!
+A 3D multiplayer game for [Godot 4](https://godotengine.org/), built on [GameSpice](https://gamespice.net): most players are **runners** racing down a long course full of traps, while one or more **activators** stand beside it with a button for every trap and try to kill them. Whoever makes it to the end gets a weapon and fights the activators. This is inspired by the classic deathrun minigame maps!
 
 **This project and the assets under it are COMPLETELY OPEN SOURCE**. You are free to use, modify, and distribute them under the terms of the MIT license. The only thing not open source is the back-end web infrastructure. So if you opt into using your own authentication backend instead of integrating with GameSpice, you will need to build and integrate your own back-end infrastructure.
 
@@ -25,6 +25,53 @@ This game was built with Claude Code and has had little testing with real player
 <td align="center"><img src="https://raw.githubusercontent.com/zees-games/game-deathrun/main/docs/screenshots/temple-overview.png" width="400" alt="The Temple from above, with its blades and the walkway beside the course"><br><sub>The Temple from above, with its blades and the walkway beside the course</sub></td>
 </tr>
 </table>
+
+## Download / Getting started
+
+The easiest path will be the bundled build on the [Releases page](https://github.com/zees-games/game-deathrun/releases). A bundled build is coming with the next release; until the Releases page lists one, use the developer path below.
+
+1. Install [Godot 4.7](https://godotengine.org/download).
+2. Download the release zip from the Releases page and unzip it.
+3. Open the project in Godot and press play.
+
+### For developers: GameSpice bootstrap
+
+You need [Godot 4.7](https://godotengine.org/download). The game is built from many GameSpice addons, each in its own repository, so the easiest way to get everything is [gs-bootstrap](https://github.com/gamespice-platform/bootstrap). It clones every project and links the addons into each one:
+
+```bash
+git clone https://github.com/gamespice-platform/bootstrap.git
+cd gs-bootstrap
+./bootstrap.sh
+cd projects/mg-deathrun
+./game.sh
+```
+
+On Windows, run `bootstrap.ps1` instead and open the project in Godot.
+
+The courses come from the mg-deathrun-maps checkout, which bootstrap links into `courses/` for you. On a deployed server they come from the server instead: the game ships only its built-in practice course, and the server owner picks the courses pack (`gamemann/mg-deathrun-maps`, or their own) in gs-server-deploy's `cfg/content.yml`.
+
+`game.sh` does everything else:
+
+| Command | What it does |
+| --- | --- |
+| `./game.sh` | Play offline against bots (one of them works the traps when you run, and they run when you are the activator) |
+| `./game.sh online` | Start a local server and the browser client, and print the link to open |
+| `./game.sh online down` | Stop them |
+| `./game.sh server` | Start a local dedicated server only |
+| `./game.sh test` | Check every script and run every test suite |
+| `./game.sh shot` | Save a screenshot to `screenshots/`. `./game.sh shot --help` lists the views |
+| `./game.sh help` | All of the options |
+
+`online` and `server` use [gs-server-deploy](https://github.com/gamespice-platform/server-deploy), which bootstrap clones next to this one. Run its `./setup.sh` once first.
+
+## What works today
+
+| Feature | State |
+| --- | --- |
+| Runners race a trapped course, activators press the buttons | works |
+| Offline play against bots and local dedicated server | works |
+| Courses from mg-deathrun-maps, in or out of the rotation | partial |
+| Headless test suite (`./game.sh test`) | works |
 
 ## How it plays
 Everybody starts at once: the runners behind the start gate, the activators at the start of a walkway that runs beside the course. When the gate drops:
@@ -55,35 +102,6 @@ The game has a short practice course built in. Many more courses (Ice Works, The
 | **G** | Free camera while out (move keys fly, Sprint fast, Walk slow); `mp_freeroam 0` or `mp_forcecamera 1` refuses it |
 | **H** | Help: the rules and every key as you have it bound |
 | **Esc** | Menu: settings (every key above can be rebound), help, and leave |
-
-## Getting started
-You need [Godot 4.7](https://godotengine.org/download). The game is built from many GameSpice addons, each in its own repository, so the easiest way to get everything is [gs-bootstrap](https://github.com/gamespice-platform/bootstrap). It clones every project and links the addons into each one:
-
-```bash
-git clone https://github.com/gamespice-platform/bootstrap.git
-cd gs-bootstrap
-./bootstrap.sh
-cd projects/mg-deathrun
-./game.sh
-```
-
-On Windows, run `bootstrap.ps1` instead and open the project in Godot.
-
-The courses come from the mg-deathrun-maps checkout, which bootstrap links into `courses/` for you. On a deployed server they come from the server instead: the game ships only its built-in practice course, and the server owner picks the courses pack (`gamemann/mg-deathrun-maps`, or their own) in gs-server-deploy's `cfg/content.yml`.
-
-`game.sh` does everything else:
-
-| Command | What it does |
-| --- | --- |
-| `./game.sh` | Play offline against bots (one of them works the traps when you run, and they run when you are the activator) |
-| `./game.sh online` | Start a local server and the browser client, and print the link to open |
-| `./game.sh online down` | Stop them |
-| `./game.sh server` | Start a local dedicated server only |
-| `./game.sh test` | Check every script and run every test suite |
-| `./game.sh shot` | Save a screenshot to `screenshots/`. `./game.sh shot --help` lists the views |
-| `./game.sh help` | All of the options |
-
-`online` and `server` use [gs-server-deploy](https://github.com/gamespice-platform/server-deploy), which bootstrap clones next to this one. Run its `./setup.sh` once first.
 
 ## Running a server
 Settings are cvars. Set them in the server's config, on the command line, or live from the console. Most of them take effect from the next round.
@@ -148,6 +166,18 @@ A course is a JSON file: a start, a corridor of pieces and traps, a walkway with
 
 [`docs/not-yet.md`](docs/not-yet.md) lists what the game does not do yet.
 
+## Status
+
+Deathrun is still a big work in progress and in active development. A lot of it works (see above), but it is not ready for general release or use yet: expect rough edges, crashes and breaking changes. No dates are promised. The game and GameSpice already form a very large codebase (this repository alone has roughly 24k lines of GDScript, built on roughly 52 GameSpice addons, and there are many more games), and that size is a big part of why things take time to finish and polish.
+
+| Not ready yet |
+| --- |
+| Needs the GameSpice addons: the repository alone does not run, use [gs-bootstrap](https://github.com/gamespice-platform/bootstrap) to link them (without them Godot fails on press play) |
+| Little testing with real players so far |
+| Courses are still being converted and polished |
+
+Report problems on the [issue tracker](https://github.com/zees-games/game-deathrun/issues).
+
 ## Credits
 
 | Asset | Author / source | License | Where |
@@ -177,16 +207,3 @@ The file `cfg/game/mg-deathrun/gs_map/maps.yml` says which installed courses are
 | `shuffle_courses` in `config_courses/game.yml` | Random or in-order choice when no rotation file names rotations (default on) |
 
 A course left out of the rotation stays installed: the map menu and an admin can still load it, marked "not in rotation". The file can also rename the vote commands. The format is gs-map's `GSMapRotationFile`.
-
-## Status: work in progress
-
-Deathrun is still a big work in progress and in active development. A lot of features work, but it is not ready for general release or use yet: expect rough edges, crashes and breaking changes. No dates are promised. The game and GameSpice already form a very large codebase (this repository alone has roughly 24k lines of GDScript, built on roughly 52 GameSpice addons, and there are many more games), and that size is a big part of why things take time to finish and polish.
-
-| Works today | Not ready yet |
-| --- | --- |
-| Runners race a trapped course while activators press the trap buttons | Needs the GameSpice addons: the repository alone does not run, use [gs-bootstrap](https://github.com/gamespice-platform/bootstrap) to link them (without them Godot fails on press play) |
-| Offline play against bots and a local dedicated server (`./game.sh`, `./game.sh online`) | Little testing with real players so far |
-| Courses from mg-deathrun-maps, in or out of the rotation | Courses are still being converted and polished |
-| A full headless test suite (`./game.sh test`) |  |
-
-Report problems on the [issue tracker](https://github.com/zees-games/game-deathrun/issues).
