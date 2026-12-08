@@ -168,15 +168,11 @@ A course is a JSON file: a start, a corridor of pieces and traps, a walkway with
 
 ## Status
 
-Deathrun is still a big work in progress and in active development. A lot of it works (see above), but it is not ready for general release or use yet: expect rough edges, crashes and breaking changes. No dates are promised. The game and GameSpice already form a very large codebase (this repository alone has roughly 24k lines of GDScript, built on roughly 52 GameSpice addons, and there are many more games), and that size is a big part of why things take time to finish and polish.
-
-| Not ready yet |
-| --- |
-| Needs the GameSpice addons: the repository alone does not run, use [gs-bootstrap](https://github.com/gamespice-platform/bootstrap) to link them (without them Godot fails on press play) |
-| Little testing with real players so far |
-| Courses are still being converted and polished |
-
-Report problems on the [issue tracker](https://github.com/zees-games/game-deathrun/issues).
+- This game is still a big work in progress and in development. A lot of it works, but it is not ready for general release or use yet.
+- [GameSpice](https://gamespice.net) and the games together are now over 1.5 million lines of code as a whole. There is a lot to it, and that is a big part of why things take time.
+- It is developed by one person right now, [gamemann](https://github.com/gamemann).
+- Expect rough edges, crashes and breaking changes.
+- Report problems on the [issue tracker](https://github.com/zees-games/game-deathrun/issues).
 
 ## Credits
 
