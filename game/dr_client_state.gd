@@ -7,6 +7,7 @@ const DrTouch := preload("dr_touch.gd")
 const DrWeaponIcons := preload("dr_weapon_icons.gd")
 const DrSettings := preload("dr_settings.gd")
 const DrServices := preload("dr_services.gd")
+const DrMapImport := preload("dr_map_import.gd")
 
 const DrConfig := preload("dr_config.gd")
 const DrMapConfig := preload("dr_map_config.gd")
@@ -50,6 +51,8 @@ var chat: GSGameChatClient = null
 
 ## The player's own settings and the screen Escape opens. See [DrSettings].
 var settings: DrSettings = null
+## gs-map's import of a dropped course folder or zip, and the settings row that picks one.
+var map_import: GSMapImport = null
 
 ## The player's console. See [method GSConsoleKit.build].
 var console: GSConsoleController = null

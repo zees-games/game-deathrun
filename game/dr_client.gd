@@ -63,7 +63,6 @@ func _ready() -> void:
 	_hold_for_courses()
 	add_child(game)
 	_build_ragdolls()
-
 	# Here and not on the player: a connected client's player arrives in a JOIN, frames after the keyboard.
 	_sampler = DrPlayer.new_sampler(DrPlayer.tunables_for(config))
 
@@ -71,6 +70,7 @@ func _ready() -> void:
 	_build_chat()
 	_build_audio()
 	_build_settings()
+	map_import = DrMapImport.build(self, game, chat, settings.menu if settings != null else null)
 	_build_killcam()
 
 	if _offline:
