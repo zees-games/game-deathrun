@@ -527,9 +527,9 @@ func _build_settings() -> void:
 
 	if hud != null and settings.menu != null:
 		hud.follow_menu(settings.menu)
+		GSMapImport.add_menu_row(settings.menu, GSMapImport.install(self))
 	board = platform.board as GSMenuScoreboard
 	_dress_board()
-
 
 func _build_audio() -> void:
 	audio = DrAudio.new()
