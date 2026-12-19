@@ -891,6 +891,8 @@ func course_rows() -> Array:
 			"detail": str(doc.get("blurb", ""))}
 		if doc.has("thumbnail"):
 			row["thumbnail"] = str(doc["thumbnail"])
+		if doc.has("banner"):
+			row["banner"] = doc["banner"]
 		out.append(row)
 	return out
 
