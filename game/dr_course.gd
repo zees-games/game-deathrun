@@ -1350,11 +1350,11 @@ static func spot_in(area: Dictionary, seat: int, of: int) -> Array:
 
 
 func start_spot(seat: int, of: int) -> Array:
-	return DrSpawnEdit.spot(self, "start", "1", seat, of)
+	return DrSpawnEdit.make_spot(self, "start", "1", seat, of)
 
 
 func activator_spot(seat: int, of: int) -> Array:
-	return DrSpawnEdit.spot(self, "activators", "2", seat, of)
+	return DrSpawnEdit.make_spot(self, "activators", "2", seat, of)
 
 
 ## Where somebody arrives in the end arena: [param runners] for a runner who crossed the line,

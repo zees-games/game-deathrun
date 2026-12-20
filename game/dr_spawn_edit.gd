@@ -10,15 +10,15 @@ const TEAMS := ["1", "2"]
 ## The model over [param game]'s current course, whatever it is when asked.
 static func make_model(game: Node) -> GSGameMapEditSpawns:
 	var id_fn := func() -> String: return String(game.stage.id()) if game.stage != null else ""
-	var base_fn := func(_map_id: String) -> Array: return points(game.stage.doc) if game.stage != null else []
+	var base_fn := func(_map_id: String) -> Array: return make_points(game.stage.doc) if game.stage != null else []
 	return GSGameMapEditSpawns.make(GAME_ID, id_fn, base_fn)
 
 
 ## One point per area of [param doc]: id `runners` or `activators`.
-static func points(doc: Dictionary) -> Array:
-	var out: Array = []
+static func make_points(doc: Variant) -> Array[Variant]:
+	var out: Array[Variant] = []
 	for i in AREAS.size():
-		var area: Variant = doc.get(AREAS[i])
+		var area: Variant = (doc as Dictionary).get(AREAS[i])
 		if area is Dictionary and (area as Dictionary).has("at"):
 			var id := "runners" if i == 0 else "activators"
 			out.append({"id": id, "pos": (area as Dictionary)["at"], "yaw": float((area as Dictionary).get("yaw", 0.0)), "team": TEAMS[i]})
@@ -26,11 +26,11 @@ static func points(doc: Dictionary) -> Array:
 
 
 ## Seat [param seat] of [param of] in the course's area [param key] (`[position, yaw]`), carried to where an F9 edit put the area; the course's own with no edit.
-static func spot(course: Node, key: String, team: String, seat: int, of: int) -> Array[Variant]:
+static func make_spot(course: Node, key: String, team: String, seat: int, of: int) -> Array[Variant]:
 	if course.doc.is_empty():
 		return [Vector3.ZERO, 0.0]
-	var area: Dictionary = course.doc[key]
-	var own: Array = course.spot_in(area, seat, of)
+	var area: Variant = course.doc[key]
+	var own: Array[Variant] = course.spot_in(area, seat, of)
 	var model: GSGameMapEditSpawns = course.spawn_model
 	if model == null:
 		return own

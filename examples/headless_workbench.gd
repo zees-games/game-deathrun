@@ -18,4 +18,4 @@ func _make_binder(config: GSConfig) -> GSGameConfigBinder:
 ## One runners' start and one activators' corridor, so F9 has spawns to move.
 func _make_spawn_model() -> GSGameMapEditSpawns:
 	var doc := {"start": {"at": Vector3.ZERO, "yaw": 0.0}, "activators": {"at": Vector3(4, 0, 0), "yaw": 0.0}}
-	return GSGameMapEditSpawns.make("deathrun", func() -> String: return "check", func(_m: String) -> Array: return DrSpawnEdit.points(doc))
+	return GSGameMapEditSpawns.make("deathrun", func() -> String: return "check", func(_m: String) -> Array: return DrSpawnEdit.make_points(doc))
