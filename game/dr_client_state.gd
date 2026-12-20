@@ -2,6 +2,7 @@ extends "dr_client_flashlight.gd"
 
 ## The client's constants, settings and plain state, and its touch layout: what its parts share. No `class_name`; [code]dr_client.gd[/code] extends this.
 
+const DrSpawnEdit := preload("dr_spawn_edit.gd")
 const DrBindings := preload("dr_bindings.gd")
 const DrTouch := preload("dr_touch.gd")
 const DrWeaponIcons := preload("dr_weapon_icons.gd")

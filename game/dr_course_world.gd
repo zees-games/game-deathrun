@@ -3,9 +3,12 @@ extends Node3D
 ## and the shapes everything is made of. No `class_name`; [code]dr_course.gd[/code] extends this.
 
 const DrTextures := preload("dr_textures.gd")
+const DrSpawnEdit := preload("dr_spawn_edit.gd")
 
 ## The normalised document this was built from. See [DrCourseDoc].
 var doc: Dictionary = {}
+## The F9 spawn edits (DrSpawnEdit), or null.
+var spawn_model: GSGameMapEditSpawns = null
 
 
 static func _yaw_basis(yaw_degrees: float) -> Basis:

@@ -1350,11 +1350,11 @@ static func spot_in(area: Dictionary, seat: int, of: int) -> Array:
 
 
 func start_spot(seat: int, of: int) -> Array:
-	return spot_in(doc["start"], seat, of) if not doc.is_empty() else [Vector3.ZERO, 0.0]
+	return DrSpawnEdit.spot(self, "start", "1", seat, of)
 
 
 func activator_spot(seat: int, of: int) -> Array:
-	return spot_in(doc["activators"], seat, of) if not doc.is_empty() else [Vector3.ZERO, 0.0]
+	return DrSpawnEdit.spot(self, "activators", "2", seat, of)
 
 
 ## Where somebody arrives in the end arena: [param runners] for a runner who crossed the line,

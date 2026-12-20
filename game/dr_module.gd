@@ -1,6 +1,7 @@
 extends "dr_module_vote.gd"
 
 
+const DrSpawnEdit := preload("dr_spawn_edit.gd")
 const DrAvatars := preload("dr_avatars.gd")
 const DrMapConfig := preload("dr_map_config.gd")
 const DrAmbience := preload("dr_ambience.gd")
@@ -487,7 +488,7 @@ func _bind_config(world: DrGame) -> GSResult:
 	var ambient_set := GSGameWorkbench.cvar_set(console, DrAmbience.cvar_types(), AMBIENT_KIND)
 	if ambient_set != null:
 		workbench.add_set(ambient_set, "Ambience (dr_ambient*)")
-	add_child(workbench)
+	DrSpawnEdit.wire(world, workbench, self, false)
 	var started := workbench.start(world.ensure_runtime())
 	# Off until the owner sets sv_workbench_remote 1; then flagged admins edit from a client.
 	if started.ok and net != null:
