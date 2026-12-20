@@ -238,3 +238,12 @@ func _disarm_locally() -> void:
 func _toy_sound(id: StringName, at: Vector3, strength: float) -> void:
 	if audio != null:
 		var _played := audio.on_toy(id, at, strength)
+
+
+## The solo host's workbench: this process hosts, and with no GSServer console the bot rows and a restart run on the match itself.
+func _setup_solo_handlers(wb: GSGameWorkbench) -> void:
+	wb.listen_host_fn = func() -> bool: return true
+	wb.solo_handlers = GSGameAdminActions.roster_bot_handlers(game, DrNetBridge.FIRST_BOT_SESSION, func(i: int) -> String: return GSBotNames.pick([], i, DrGame.BOT_NAMES))
+	wb.restart_round_fn = func(_args: Variant) -> GSResult:
+		game.start()
+		return GSResult.success("round restarted")

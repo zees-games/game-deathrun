@@ -907,12 +907,7 @@ func _add_noblock_and_workbench() -> void:
 	var wb := GSGameWorkbench.new()
 	wb.name = "Workbench"
 	wb.lazy_panel = true
-	wb.listen_host_fn = func() -> bool: return true
-	# No GSServer console offline: the bot rows and a restart run on the match itself.
-	wb.solo_handlers = GSGameAdminActions.roster_bot_handlers(game, DrNetBridge.FIRST_BOT_SESSION, func(i: int) -> String: return GSBotNames.pick([], i, DrGame.BOT_NAMES))
-	wb.restart_round_fn = func(_args: Variant) -> GSResult:
-		game.start()
-		return GSResult.success("round restarted")
+	_setup_solo_handlers(wb)
 	wb.config = {"enabled": false}
 	if game.config_binder != null:
 		for set: GSProfileSet in game.config_binder.profile_sets():

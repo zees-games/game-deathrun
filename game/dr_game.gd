@@ -889,10 +889,8 @@ func course_rows() -> Array:
 			"name": catalogue.label_of(id) + ("" if rotates else " (not in rotation)"),
 			"in_rotation": rotates, "current": id == now,
 			"detail": str(doc.get("blurb", ""))}
-		if doc.has("thumbnail"):
-			row["thumbnail"] = str(doc["thumbnail"])
-		if doc.has("banner"):
-			row["banner"] = doc["banner"]
+		for key: String in ["thumbnail", "banner"]:
+			if doc.has(key): row[key] = str(doc[key])
 		out.append(row)
 	return out
 
