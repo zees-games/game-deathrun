@@ -352,7 +352,7 @@ func _hud_chat_and_theme_checks(hud: DrHud) -> void:
 		"a theme picked in the menu reaches the pieces at once")
 	_check(hud.vitals.colour(&"highlight") == DrHud.COURSE_COLOUR and hud._field.get_theme_color(&"font_color") == contrast.hud_text,
 		"keeping this game's accent, and the HUD's own lines follow it too")
-	_t = settings.settings.set_value(&"ui_theme", &"midnight")
+	_t = settings.settings.set_value(&"ui_theme", &"console")
 	settings.queue_free()
 
 
