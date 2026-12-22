@@ -9,7 +9,7 @@ const DrConfig := preload("../game/dr_config.gd")
 const ROOT_ARG := "--cfgroot="
 var ROOT := _root()
 const GAME := "mg-deathrun"
-const CHECKS := 37
+const CHECKS := 39
 
 
 func _ready() -> void:
@@ -32,6 +32,7 @@ func _run() -> void:
 	var config := DrConfig.new()
 	var binder := DrConfig.make_binder(config)
 	binder.strict = true
+	_art_root()
 	_check(binder.load_layers().ok, "defaults load")
 	_check(binder.diff().is_empty(), "no diff at the code defaults")
 	var keys := PackedStringArray()
@@ -174,3 +175,22 @@ func _no_caps(binder: GSGameConfigBinder, console: GSConsole, config: Object) ->
 	zero.round_seconds = 300.0
 	zero.max_activators = 0
 	_check(zero.validate().ok and zero.activators_for(200) == 25, "max_activators 0 means no limit")
+
+
+## A build without its own copy of zee's guns (the published pack) draws them from the zee pack's newest mount that holds them.
+func _art_root() -> void:
+	var paths := preload("../game/dr_paths.gd")
+	var pck := ROOT.path_join("zee.pck")
+	DirAccess.make_dir_recursive_absolute(ROOT)
+	var packer := PCKPacker.new()
+	packer.pck_start(pck)
+	# What ResourceLoader.exists looks for beside an imported model; 0.1.90 is a mount without the guns.
+	for version: String in ["0.1.9", "0.1.78"]:
+		packer.add_file_from_buffer("res://zee_mounts/%s/%s.import" % [version, paths.ZEE_PROBE], "[remap]\n".to_utf8_buffer())
+	packer.add_file_from_buffer("res://zee_mounts/0.1.90/pack.json", "{}".to_utf8_buffer())
+	packer.flush()
+	ProjectSettings.load_resource_pack(pck, false)
+	var found: String = paths.art_root_in("res://nowhere", "res://zee_mounts")
+	_check(found == "res://zee_mounts/0.1.78", "a pack without zee's guns takes them from the newest mount that has them (%s)" % found)
+	_check(paths.art_root_in("res://nowhere", "res://no_mounts") == "res://nowhere", "with no such mount the root stays the game's own")
+	DirAccess.remove_absolute(pck)

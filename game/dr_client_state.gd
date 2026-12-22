@@ -13,6 +13,7 @@ const DrMapImport := preload("dr_map_import.gd")
 const DrConfig := preload("dr_config.gd")
 const DrMapConfig := preload("dr_map_config.gd")
 const DrPaths := preload("dr_paths.gd")
+const DrContentGroups := preload("dr_content_groups.gd")
 const DrKillcam := preload("dr_killcam.gd")
 const KillPovView := preload("dr_kill_pov_view.gd")
 

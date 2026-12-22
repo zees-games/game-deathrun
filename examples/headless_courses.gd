@@ -3,6 +3,7 @@ extends GSGameCheckSuite
 const DrAudio := preload("../game/dr_audio.gd")
 const DrCatalogue := preload("../game/dr_catalogue.gd")
 const DrConfig := preload("../game/dr_config.gd")
+const DrContentGroups := preload("../game/dr_content_groups.gd")
 const DrCourse := preload("../game/dr_course.gd")
 const DrCourseDoc := preload("../game/dr_course_doc.gd")
 const DrGame := preload("../game/dr_game.gd")
@@ -24,7 +25,7 @@ const DrPlayer := preload("../game/dr_player.gd")
 
 const TICK_RATE := 64
 const TICK := 1.0 / float(TICK_RATE)
-const BAKE_CHECKS := 4
+const BAKE_CHECKS := 5
 
 var _sections_entered := 0
 ## The slowest average pace a stand-in runner may have on a course, as a share of the run speed.
@@ -283,6 +284,13 @@ func _test_baked_light(catalogue: DrCatalogue) -> void:
 
 	_check(stale.is_empty(), "every committed bake was made from its course as it is now",
 		"baked %s, stale %s" % [baked, stale])
+	# A file in no group goes to every player who joins, whatever course is on (53 MB of bakes did, 2026-12-22).
+	var groups: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://groups.json"))
+	var files := Array(DirAccess.get_files_at("res://lightmaps")).filter(func(f: String) -> bool: return f.ends_with(".res"))
+	var loose := files.filter(func(f: String) -> bool:
+		return groups.get(DrContentGroups.group_for(StringName(f.get_basename())), []) != ["lightmaps/" + f])
+	_check(loose.is_empty() and groups.size() == files.size() and not files.is_empty(),
+		"every baked light is in its own course's download group, and no group names a missing one", "%s" % [loose])
 	_check(baked.has("dr_practice"), "the practice course, the one every build has, ships a bake")
 
 	var moved := DrCourse.new()

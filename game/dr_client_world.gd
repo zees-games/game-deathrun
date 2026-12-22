@@ -244,3 +244,26 @@ func _toy_sound(id: StringName, at: Vector3, strength: float) -> void:
 func _setup_solo_handlers(wb: GSGameWorkbench) -> void:
 	wb.listen_host_fn = func() -> bool: return true
 	GSGameAdminActions.solo_wiring(wb, game, DrNetBridge.FIRST_BOT_SESSION, func(i: int) -> String: return GSBotNames.pick([], i, DrGame.BOT_NAMES))
+
+
+## Counts the courses built, so a fetch that returns after a newer one says so.
+var _courses_built: int = 0
+
+
+## A new course stands: fetches its baked light under the cover when this copy does not hold it, then lifts the cover.
+func _light_course() -> void:
+	_courses_built += 1
+	var ticket := _courses_built
+	var stage := game.stage
+	if stage.baked == null and stage.use_bakes and stage.draw_world and DrContentGroups.has_group(stage.id()):
+		gate.timeout_sec = maxf(gate.timeout_sec, GSGameStandaloneContent.max_wait_sec())
+		# A course opened offline can be built twice in one frame: only the last fetches.
+		await get_tree().process_frame  # perf-lint: allow all runs once per map change
+		if ticket != _courses_built or game == null:
+			return
+		var _got: GSResult = await DrContentGroups.top_up(game.stage.id())
+		if ticket != _courses_built or game == null:
+			return
+		if game.stage.baked == null:
+			game.stage._attach_bake()
+	gate.release(&"map")

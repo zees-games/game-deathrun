@@ -4,6 +4,7 @@ extends Node3D
 
 const DrTextures := preload("dr_textures.gd")
 const DrSpawnEdit := preload("dr_spawn_edit.gd")
+const DrContentGroups := preload("dr_content_groups.gd")
 
 ## The normalised document this was built from. See [DrCourseDoc].
 var doc: Dictionary = {}

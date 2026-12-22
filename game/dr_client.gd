@@ -33,7 +33,7 @@ func _ready() -> void:
 	gate = platform.gate
 
 	# The art is this game's copy: `ZeeWeaponArtTable` names `res://assets/…`, which a delivered pack lacks.
-	ZeeModelCache.set_asset_root(DrPaths.root())
+	ZeeModelCache.set_asset_root(DrPaths.art_root())
 
 	var config := DrConfig.new()
 
@@ -97,7 +97,7 @@ func _ready() -> void:
 ## course, the next round's and one a server sent.
 func _hold_for_courses() -> void:
 	game.world_clearing.connect(func() -> void: gate.hold(&"map", "Loading the course"))
-	game.world_rebuilt.connect(func() -> void: gate.release(&"map"))
+	game.world_rebuilt.connect(_light_course)
 	game.hold_clock = _covered
 
 

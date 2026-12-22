@@ -1,0 +1,22 @@
+{
+	"map-dr_aztecan": ["lightmaps/dr_aztecan.res"],
+	"map-dr_eazy": ["lightmaps/dr_eazy.res"],
+	"map-dr_family_guy": ["lightmaps/dr_family_guy.res"],
+	"map-dr_fogtown": ["lightmaps/dr_fogtown.res"],
+	"map-dr_foundry": ["lightmaps/dr_foundry.res"],
+	"map-dr_handicap": ["lightmaps/dr_handicap.res"],
+	"map-dr_helix": ["lightmaps/dr_helix.res"],
+	"map-dr_horror": ["lightmaps/dr_horror.res"],
+	"map-dr_ice_works": ["lightmaps/dr_ice_works.res"],
+	"map-dr_iceworld": ["lightmaps/dr_iceworld.res"],
+	"map-dr_internet": ["lightmaps/dr_internet.res"],
+	"map-dr_internet_2": ["lightmaps/dr_internet_2.res"],
+	"map-dr_oreo": ["lightmaps/dr_oreo.res"],
+	"map-dr_parking_garage": ["lightmaps/dr_parking_garage.res"],
+	"map-dr_practice": ["lightmaps/dr_practice.res"],
+	"map-dr_quarry": ["lightmaps/dr_quarry.res"],
+	"map-dr_ramesses": ["lightmaps/dr_ramesses.res"],
+	"map-dr_sections": ["lightmaps/dr_sections.res"],
+	"map-dr_southpark": ["lightmaps/dr_southpark.res"],
+	"map-dr_temple": ["lightmaps/dr_temple.res"]
+}

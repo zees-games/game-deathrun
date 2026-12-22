@@ -5,6 +5,7 @@ const DrSpawnEdit := preload("dr_spawn_edit.gd")
 const DrAvatars := preload("dr_avatars.gd")
 const DrMapConfig := preload("dr_map_config.gd")
 const DrAmbience := preload("dr_ambience.gd")
+const DrContentGroups := preload("dr_content_groups.gd")
 ## The workbench kind of the ambience cvar set (saved to cfg/.../ambience/server.yml).
 const AMBIENT_KIND := "ambience"
 
@@ -689,6 +690,11 @@ func _wire_map(world: DrGame) -> void:
 	world.world_rebuilt.connect(func() -> void:
 		report_map(String(world.stage.id()))
 	)
+
+
+## A joiner fetches the current course's baked light only, not every course's (`groups.json`).
+func _map_download_groups(map_id: String) -> PackedStringArray:
+	return DrContentGroups.groups_for(StringName(map_id))  # perf-lint: allow all runs once per map change
 
 
 ## One `round_played` app-points event per seated player; nothing without a points config or platform key.

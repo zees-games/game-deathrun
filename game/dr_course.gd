@@ -313,7 +313,7 @@ func _will_bake() -> bool:
 	if for_bake_scene:
 		return true
 
-	return use_bakes and ResourceLoader.exists(DrPaths.rebase(BAKE_PATH % String(id())))
+	return use_bakes and (ResourceLoader.exists(DrPaths.rebase(BAKE_PATH % String(id()))) or DrContentGroups.has_group(id()))
 
 
 ## Swaps a bakeable piece's BoxMesh for the same six faces with a second UV set
