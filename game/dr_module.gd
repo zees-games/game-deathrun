@@ -691,12 +691,21 @@ func _wire_map(world: DrGame) -> void:
 	)
 
 
+## One `round_played` app-points event per seated player; nothing without a points config or platform key.
+func _report_round_points(_number: int, _winner: int, _outcome: int) -> void:
+	for userid: int in roster.joined:
+		var _r := report_points(roster.session_of(userid), "round_played")
+
+
 ## An achievement is told to the one person who earned it.
 ##
 ## [b]As a notice, which a client already draws in its chat box[/b], rather than a new event
 ## kind: an unlock is text for one player, which is exactly what a notice is — and a stand-in
 ## never earns one, because [DrProgress] does not count them.
 func _wire_progress(world: DrGame) -> void:
+	if world.match_node != null:
+		var _points := world.match_node.round_ended.connect(_report_round_points)
+
 	if bridge == null:
 		return
 
@@ -714,11 +723,19 @@ func _wire_progress(world: DrGame) -> void:
 			var _on := report.set_value("1")
 
 	world.achievement_earned.connect(func(id: StringName, title: String, points: int) -> void:
+		_file_app_points(DrNetBridge.session_of(id))
 		var peer_id: int = bridge.call("peer_for_player", DrNetBridge.session_of(id))
 
 		if peer_id > 0:
 			bridge.call("notice", peer_id, "Achievement: %s (+%d)" % [title, points])
 	)
+
+
+## One app-points event (`dr_achievement`) on the site; off until the operator configures app points.
+func _file_app_points(userid: int) -> void:
+	var session: GSClientSession = server.session_by_userid(userid) if server != null else null
+	if session != null:
+		var _r := report_points(session, "dr_achievement")
 
 
 func _on_say_requested(peer_id: int, channel_id: StringName, text: String) -> void:

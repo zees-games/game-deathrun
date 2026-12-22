@@ -17,7 +17,7 @@ const DrNetLink := preload("../game/net/dr_net_link.gd")
 ## nothing but the stand-ins the module seats itself.
 
 const SECTIONS := 13
-const CHECKS := 117
+const CHECKS := 119
 
 var PORT := DRTestPorts.free_port(2)
 var QUERY_PORT := PORT + 1
@@ -603,7 +603,7 @@ func _test_a_covered_seat_is_not_harmed() -> void:
 			"the server holds it as loading", "a lethal hit does nothing to it",
 			"a trap's kill and the floor's leave it up", "an admin's slay still passes",
 			"the draw leaves it for a stand-in", "its cover report crosses the wire",
-			"and the same hit now lands",
+			"and the same hit now lands", "an achievement files an app-points event",
 		]:
 			_check(false, what)
 		link.disconnect_from_server("done")
@@ -653,7 +653,7 @@ func _test_a_covered_seat_is_not_harmed() -> void:
 	var _late_applied: Variant = game.combat.apply_damage(late)
 	_check(victim.health.health < after_lift, "and the same hit now lands",
 		"%s -> %s" % [after_lift, victim.health.health])
-
+	_check_app_points(session, key)
 	link.disconnect_from_server("done")
 	side.queue_free()
 	_finished()

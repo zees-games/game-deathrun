@@ -147,15 +147,18 @@ func _on_log_record(rec: Dictionary) -> void:
 		_stats_errors.append(str(rec.get("message", rec)))
 
 
-## The family cvar `stats_report` is registered, off, and turning it on makes the tracker report.
+## The family cvar `stats_report` is registered, on, and turning it on makes the tracker report.
 func _test_stats_report() -> void:
+	_check(game != null and game.match_node.round_ended.get_connections().any(func(c: Dictionary) -> bool: return (c["callable"] as Callable).get_method() == &"_report_round_points"),
+		"a round's end reports the players' app points")
 	var cv: GSConVar = server.console.find_cvar("stats_report")
 	var progress = game.progress if game != null else null
-	_check(cv != null and cv.get_string() == "0", "stats_report is registered and off by default")
+	_check(cv != null and cv.get_string() == "1", "stats_report is registered and on by default")
 	_check(progress != null and progress.stats != null and not progress.stats.report_to_backbone,
 		"and the tracker does not report at boot")
 	if cv == null or progress == null:
 		return
+	var _off := cv.set_value("0")
 	var _on := cv.set_value("1")
 	_check(not progress.stats.report_to_backbone, "on with no backbone client stays off, not a crash")
 
@@ -270,3 +273,26 @@ func _shut_down() -> void:
 		server = null
 
 	await get_tree().process_frame
+
+
+## An achievement files one `dr_achievement` app-points event under the player's platform key.
+func _check_app_points(userid: int, player_id: StringName) -> void:
+	var module := _module()
+	var session: Variant = server.session_by_userid(userid)
+	var spy := GDScript.new()
+	spy.source_code = "extends Node\nvar calls: Array = []\nfunc report(key, event_key, count, _meta):\n\tcalls.append([key, event_key, count])\n\treturn null\n"
+	var _built := spy.reload()
+	var who := GDScript.new()
+	who.source_code = "extends RefCounted\nvar claims := {\"scoped_key\": \"scoped-test\"}\n"
+	var _named := who.reload()
+	var reporter: Node = spy.new()
+	var was_points: Variant = module.get("points")
+	var was_identity: Variant = session.identity
+	module.set("points", reporter)
+	session.identity = who.new()
+	game.achievement_earned.emit(player_id, "Test", 1)
+	_check(reporter.get("calls") == [["scoped-test", "dr_achievement", 1]], "an achievement files an app-points event",
+		str(reporter.get("calls")))
+	session.identity = was_identity
+	module.set("points", was_points)
+	reporter.free()

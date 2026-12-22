@@ -502,7 +502,7 @@ func _build_settings() -> void:
 	platform.maps_title = "Change course"
 	platform.maps_noun = "courses"
 	GSLog.result(CHANNEL, "the platform", platform.setup())
-	# The starter set: the equipped list needs a credential the client does not hold (the server reads it).
+	# gs-game reads the equipped set with the signed-in player's session; the starter set otherwise.
 	GSLog.result(CHANNEL, "avatar actions", platform.add_avatar_actions(net, _avatar_figure))
 	# Walking is off while the cover is up, a menu is open or a line is typed: the sampler polls
 	# the keyboard, and a player dragging a volume slider with the arrow keys would otherwise
