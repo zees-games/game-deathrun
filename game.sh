@@ -36,7 +36,7 @@
 GAME_NAME="Deathrun"
 PACK="deathrun"
 EXTRA_PACKS="deathrun_maps:mg-deathrun-maps"
-SUITES="headless_config headless_workbench headless_mapcfg headless_run headless_workshop headless_courses headless_mapdrop headless_net dedicated headless_touch headless_weapondrop headless_native_motor"
+SUITES="headless_config headless_workbench headless_mapcfg headless_run headless_workshop headless_courses headless_mapdrop headless_net dedicated headless_touch headless_weapondrop headless_native_motor headless_avatars"
 # --------------------------------------------------------------------------------
 
 set -uo pipefail

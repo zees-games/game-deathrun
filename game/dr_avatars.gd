@@ -4,14 +4,14 @@ extends RefCounted
 ## player without one of their own wears, and which skin a document asks for.
 ##
 ## [b]One slot, because this game's people differ in one thing.[/b] Every Blocky Character
-## carries byte-identical geometry and UVs, so the six people [DrFigure] can draw are six
+## carries byte-identical geometry and UVs, so the eighteen people [DrFigure] can draw are eighteen
 ## atlases on one mesh — and the side a player is on goes on the torso as a tint, which is
 ## the game's to decide and not the player's. A document with a hat slot in it would be a
 ## promise this game has no art to keep.
 ##
 ## [b]Data only, and loads nothing.[/b] A dedicated server validates a document against
 ## this schema without holding the art, which is gs-user-avatar's whole premise; which
-## atlas a skin means is [DrFigure]'s, on a client. [constant SKINS] and
+## atlas a skin means is [constant SKIN_ATLASES]. The first [constant STOCK_COUNT] of [constant SKINS] and
 ## [code]DrFigure.ATLASES[/code] are the same list in the same order, and `headless_run`
 ## checks that they stay so.
 ##
@@ -24,10 +24,23 @@ const SCHEMA_ID := &"dr_people"
 
 const SLOT_SKIN := &"skin"
 
-## The skins, in [code]DrFigure.ATLASES[/code] order. The letter is the kit's own.
+## All eighteen of the kit's people, so every site avatar is drawn as itself. The letter is the kit's own.
+## The first [constant STOCK_COUNT] are [code]DrFigure.ATLASES[/code], in order.
 const SKINS: Array[StringName] = [
 	&"skin_a", &"skin_b", &"skin_c", &"skin_e", &"skin_f", &"skin_k",
+	&"skin_d", &"skin_g", &"skin_h", &"skin_i", &"skin_j", &"skin_l",
+	&"skin_m", &"skin_n", &"skin_o", &"skin_p", &"skin_q", &"skin_r",
 ]
+
+## The name [code]DrFigure.build[/code] takes for each of [constant SKINS]. Only its letter is read; nothing is loaded.
+const SKIN_ATLASES: Array[String] = [
+	"texture-a.png", "texture-b.png", "texture-c.png", "texture-e.png", "texture-f.png", "texture-k.png",
+	"texture-d.png", "texture-g.png", "texture-h.png", "texture-i.png", "texture-j.png", "texture-l.png",
+	"texture-m.png", "texture-n.png", "texture-o.png", "texture-p.png", "texture-q.png", "texture-r.png",
+]
+
+## How many of [constant SKINS] a player with no avatar of their own is drawn from.
+const STOCK_COUNT := 6
 
 
 ## Built once per game; it is content, not state.
@@ -67,7 +80,7 @@ static func stock_avatar(player_id: StringName) -> GSAvatar:
 
 
 static func stock_index(player_id: StringName) -> int:
-	return int(hash(String(player_id)) & 0x7fffffff) % SKINS.size()
+	return int(hash(String(player_id)) & 0x7fffffff) % STOCK_COUNT
 
 
 ## Which of [constant SKINS] a document asks for, or -1 for none this game has.
@@ -82,10 +95,10 @@ static func skin_index(avatar: GSAvatar) -> int:
 	return SKINS.find(avatar.part_in(SLOT_SKIN))
 
 
-## A member's site avatar as one of this game's six people: their top's skin, when this
-## game ships it. See `GSPlatformIdentity.avatar_translate_fn`.
+## A member's site avatar as one of the kit's people: their top's skin. See
+## `GSPlatformIdentity.avatar_translate_fn`.
 ##
-## Null for a skin this game does not draw, and for a document that is not the site's:
+## Null for a skin the kit lacks, and for a document that is not the site's:
 ## the member is then their stock person, which is a real person rather than a wrong one.
 static func from_site(foreign: GSAvatar) -> GSAvatar:
 	var top := _site_skin(foreign, &"top")

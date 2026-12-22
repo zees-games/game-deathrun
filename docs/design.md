@@ -24,7 +24,7 @@ A trapdoor kills nobody; the spikes under it do. `_watch_course` remembers the l
 
 ## Points and the Tab board
 
-`winner_points` (10) to everybody on the winning side and `first_across_points` (5), replicated as `net_points` beside `net_ping` (gs-server's session ping), on gs-menu's scoreboard under Tab with the player's face, name, side, points, time and ping. The face is the figure's head rendered once per skin into a small SubViewport (`DrClient._portrait`; six skins cover everybody, a site avatar's choice included).
+`winner_points` (10) to everybody on the winning side and `first_across_points` (5), replicated as `net_points` beside `net_ping` (gs-server's session ping), on gs-menu's scoreboard under Tab with the player's face, name, side, points, time and ping. The face is the figure's head rendered once per skin into a small SubViewport (`DrClient._portrait`; one per skin worn, a site avatar's choice included).
 
 ## Runners do not see the activators
 

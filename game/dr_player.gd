@@ -615,10 +615,10 @@ func _rig() -> ZeeWeaponRig:
 func _atlas() -> String:
 	var index := DrAvatars.skin_index(avatar)
 
-	if index < 0 or index >= DrFigure.ATLASES.size():
+	if index < 0:
 		index = DrAvatars.stock_index(player_id)
 
-	return str(DrFigure.ATLASES[index])
+	return DrAvatars.SKIN_ATLASES[index]
 
 
 func describe() -> Dictionary:
