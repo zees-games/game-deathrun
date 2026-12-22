@@ -17,7 +17,7 @@ const DrNetLink := preload("../game/net/dr_net_link.gd")
 ## nothing but the stand-ins the module seats itself.
 
 const SECTIONS := 13
-const CHECKS := 119
+const CHECKS := 122
 
 var PORT := DRTestPorts.free_port(2)
 var QUERY_PORT := PORT + 1
