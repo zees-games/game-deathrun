@@ -6,6 +6,8 @@ const DrAvatars := preload("dr_avatars.gd")
 const DrMapConfig := preload("dr_map_config.gd")
 const DrAmbience := preload("dr_ambience.gd")
 const DrContentGroups := preload("dr_content_groups.gd")
+## By path, so the game still loads on a zee-gs-weapons older than API 20.
+const ZEE_GROUPS := "res://addons/zee_weapons/zee_weapon_groups.gd"
 ## The workbench kind of the ambience cvar set (saved to cfg/.../ambience/server.yml).
 const AMBIENT_KIND := "ambience"
 
@@ -89,6 +91,14 @@ func _game_missing_hint() -> String:
 		+ "'%s' — a module cannot build the world, because the world outlives it"
 		% String(DrGame.SERVICE)
 	)
+
+
+## The zee-gs-weapons download groups a joining web client needs: the weapons a runner can be handed. None with a zee older than API 20, which has no groups.
+func addon_groups() -> Dictionary[String, Array]:
+	var out: Dictionary[String, Array] = {}  # perf-lint: allow alloc once, as a server starts
+	if ResourceLoader.exists(ZEE_GROUPS):
+		out["zee_weapons"] = (load(ZEE_GROUPS) as Script).call(&"join_groups", (game as DrGame).weapon_pool())  # perf-lint: allow all once, as a server starts
+	return out
 
 
 ## The netcode's numbers, which are the game's and not the addon's.

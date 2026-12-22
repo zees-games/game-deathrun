@@ -9,7 +9,7 @@ const DrPaths := preload("dr_paths.gd")
 const PREFIX := "map-"
 
 ## Each mounted pack's `groups.json`, by its root.
-static var _named: Dictionary = {}
+static var _named: Dictionary[String, Dictionary] = {}
 
 
 ## The group holding [param map_id]'s files; a map with none of its own simply has an empty group.
@@ -45,4 +45,4 @@ static func has_group(map_id: StringName) -> bool:
 	if not _named.has(root):
 		var doc: Variant = JSON.parse_string(FileAccess.get_file_as_string(root.path_join("groups.json")))
 		_named[root] = doc if doc is Dictionary else {}
-	return (_named[root] as Dictionary).has(group_for(map_id))
+	return _named[root].has(group_for(map_id))

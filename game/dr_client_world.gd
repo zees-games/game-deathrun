@@ -196,7 +196,7 @@ func _hear_death(who: DrPlayer, why: StringName) -> void:
 	var _heard := audio.on_death(who.global_position, who == player)
 
 
-## Builds every pack weapon's first-person view once on a default ZeeViewModel spare under the loading cover, so
+## Builds the first-person view of every weapon a runner can be handed once on a default ZeeViewModel spare under the loading cover, so
 ## the first gun handed out does not load mid-run. Holds the gate's `weapons` reason until done; does nothing
 ## headless or once the cover is down (ZeeWeaponViewWarm.wanted). Why a default spare: docs/comment-notes.md.
 func _warm_weapon_views() -> void:
@@ -207,7 +207,7 @@ func _warm_weapon_views() -> void:
 	var warm := ZeeWeaponViewWarm.new()
 	warm.name = "WeaponViewWarm"
 	add_child(warm)
-	var ids := DrPlayer.weapon_catalogue().ids()
+	var ids := game.weapon_pool()
 	if not warm.begin(gate, camera, template, ZeeWeaponViewWarm.arts_for(ids), GSLoadBudget.loader_threads_usable()):
 		warm.free()
 	template.free()

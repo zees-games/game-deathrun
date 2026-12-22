@@ -1329,7 +1329,7 @@ func _send_to_end(player: DrPlayer, runner: bool, seat: int) -> void:
 	if not runner and config.activator_weapon != "":
 		weapon = StringName(config.activator_weapon)
 	else:
-		var pool := _weapon_pool()
+		var pool := weapon_pool()
 		var draw := random.stream_for(&"end_weapon", round_number * 4096 + int(player.entity_id % 4096))
 		weapon = pool[draw.next_range_i(0, pool.size() - 1)] if not pool.is_empty() else &""
 
@@ -1350,20 +1350,18 @@ func _advance_grace() -> void:
 			player.health.invulnerable = false
 
 
+const END_WEAPONS: Array[StringName] = [ZeeWeaponIds.REVOLVER, ZeeWeaponIds.SMG, ZeeWeaponIds.CARBINE, ZeeWeaponIds.RIFLE,
+	ZeeWeaponIds.SHOTGUN, ZeeWeaponIds.MARKSMAN]
+
+
 ## Which weapons a runner can be handed. Each one able to win a fight on its own, because the
 ## end is not a place to find a second.
-func _weapon_pool() -> Array[StringName]:
-	var out: Array[StringName] = []
-
-	if not config.weapon_pool.is_empty():
-		for id in config.weapon_pool:
-			out.append(StringName(id))
-		return out
-
-	out.append_array([
-		ZeeWeaponIds.REVOLVER, ZeeWeaponIds.SMG, ZeeWeaponIds.CARBINE, ZeeWeaponIds.RIFLE,
-		ZeeWeaponIds.SHOTGUN, ZeeWeaponIds.MARKSMAN,
-	])
+func weapon_pool() -> Array[StringName]:
+	if config.weapon_pool.is_empty():
+		return END_WEAPONS
+	var out: Array[StringName]
+	for id in config.weapon_pool:
+		out.append(StringName(id))  # perf-lint: allow alloc once a round and once as a client or server starts
 	return out
 
 

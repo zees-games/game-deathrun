@@ -4,12 +4,13 @@ extends GSGameCheckSuite
 ## Run: `godot --headless --path . res://examples/headless_config.tscn`
 
 const DrConfig := preload("../game/dr_config.gd")
+const DrGame := preload("../game/dr_game.gd")
 ## One directory per suite process (the probe child is handed its parent's): user:// is shared by
 ## every copy of this project on a box, and two suites at once wrote and deleted each other's cfg files.
 const ROOT_ARG := "--cfgroot="
 var ROOT := _root()
 const GAME := "mg-deathrun"
-const CHECKS := 39
+const CHECKS := 40
 
 
 func _ready() -> void:
@@ -194,3 +195,13 @@ func _art_root() -> void:
 	_check(found == "res://zee_mounts/0.1.78", "a pack without zee's guns takes them from the newest mount that has them (%s)" % found)
 	_check(paths.art_root_in("res://nowhere", "res://no_mounts") == "res://nowhere", "with no such mount the root stays the game's own")
 	DirAccess.remove_absolute(pck)
+	var world := DrGame.new()
+	world.config = DrConfig.new()
+	var early: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://web_early_groups.json"))
+	var pool: Array[StringName] = world.weapon_pool()
+	var want := pool.map(func(id: StringName) -> String: return "zee-" + String(id))
+	var held: Array = early["zee_weapons"] if early is Dictionary else []
+	want.sort()
+	held.sort()
+	_check(held == want, "web_early_groups.json names the guns of every weapon this game hands out, no more: %s" % str(want))
+	world.free()
