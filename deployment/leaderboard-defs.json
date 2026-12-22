@@ -1,0 +1,46 @@
+{
+	"format": "gs-leaderboard-defs",
+	"version": 1,
+	"boards": [
+		{
+			"key": "dr.runs_finished",
+			"scope": {},
+			"name": "Most courses finished",
+			"description": "Courses finished in one visit.",
+			"kind": "SCORE",
+			"decimals": 0,
+			"unit": "courses",
+			"visible": true
+		},
+		{
+			"key": "dr.runs_first",
+			"scope": {},
+			"name": "Fastest feet",
+			"description": "Courses finished first, in one visit.",
+			"kind": "SCORE",
+			"decimals": 0,
+			"unit": "courses",
+			"visible": true
+		},
+		{
+			"key": "dr.trap_kills",
+			"scope": {},
+			"name": "Master of traps",
+			"description": "Runners trapped in one visit.",
+			"kind": "SCORE",
+			"decimals": 0,
+			"unit": "runners",
+			"visible": true
+		},
+		{
+			"key": "dr.end_kills",
+			"scope": {},
+			"name": "Arena champion",
+			"description": "End arena knockouts in one visit.",
+			"kind": "SCORE",
+			"decimals": 0,
+			"unit": "kills",
+			"visible": true
+		}
+	]
+}
