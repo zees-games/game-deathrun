@@ -284,7 +284,7 @@ func _test_baked_light(catalogue: DrCatalogue) -> void:
 
 	_check(stale.is_empty(), "every committed bake was made from its course as it is now",
 		"baked %s, stale %s" % [baked, stale])
-	# A file in no group goes to every player who joins, whatever course is on (53 MB of bakes did, 2026-12-22).
+	# A file in no group goes to every player who joins, whatever course is on (53 MB of bakes did).
 	var groups: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://groups.json"))
 	var files := Array(DirAccess.get_files_at("res://lightmaps")).filter(func(f: String) -> bool: return f.ends_with(".res"))
 	var loose := files.filter(func(f: String) -> bool:

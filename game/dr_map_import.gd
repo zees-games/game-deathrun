@@ -68,7 +68,7 @@ static func say(line: String, chat: Object) -> void:
 	if chat != null:
 		chat.notice(line)
 	else:
-		print(line)
+		GSLog.info("deathrun.map_import", line)
 
 
 ## Installs gs-map's GSMapImport on [param owner] (the client): a drop on the window or the executable, `--map-path=`, and an

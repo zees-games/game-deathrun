@@ -4,14 +4,12 @@ extends GSGameNetLink
 
 const DrNetLink := preload("dr_net_link.gd")
 
-const CHANNEL := "dr.link"
-
 ## The node name both ends must use. It is the routing, so it is a constant.
 const NODE_NAME := &"Deathrun"
 
 
 func _init() -> void:
-	channel = CHANNEL
+	channel = "dr.link"
 
 
 static func attached_to(parent: Node, p_bridge: Node, server: bool) -> DrNetLink:
