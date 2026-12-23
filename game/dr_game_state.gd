@@ -17,10 +17,6 @@ const CHANNEL := "dr.game"
 ## autoload: a server and a client in one process are two of these.
 const SERVICE := &"dr_game"
 
-## Where a host that runs this game with no server (the client shell's Solo play) publishes
-## the map packs it mounted for it. See [method solo_map_dirs].
-const SOLO_SERVICE := &"gs_solo"
-
 ## Snapshots a second. Thirty, like mg-wipeout: what a player reads continuously here is other
 ## people on floors that move under them.
 const NET_SNAPSHOT_RATE := 30
