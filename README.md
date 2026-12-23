@@ -176,6 +176,18 @@ A course is a JSON file: a start, a corridor of pieces and traps, a walkway with
 
 [`docs/not-yet.md`](docs/not-yet.md) lists what the game does not do yet.
 
+## Choosing which courses are played
+The file `cfg/game/mg-deathrun/gs_map/maps.yml` says which installed courses are drawn, voted on and nominated. A server operator can replace it with `cfg/server/addons/gs_map/maps.yml` in the `--config` directory. Start that file with `merge: true` to add to the shipped list, and use `remove: [ids]` to drop courses.
+
+| Setting or command | What it does |
+| --- | --- |
+| `map_rotation_file` in `config_courses/game.yml` | Names a different rotation file |
+| `dr_rotation <name>` | Switches to a named rotation (the shipped file has `main`, every course, and `short`, which plays in written order); with no name it lists them |
+| `dr_maps_reload` | Reads the file again |
+| `shuffle_courses` in `config_courses/game.yml` | Random or in-order choice when no rotation file names rotations (default on) |
+
+A course left out of the rotation stays installed: the map menu and an admin can still load it, marked "not in rotation". The file can also rename the vote commands. The format is gs-map's `GSMapRotationFile`.
+
 ## Status
 
 - This game is still a big work in progress and in development. A lot of it works, but it is not ready for general release or use yet.
@@ -201,15 +213,3 @@ If you made one of these assets and want it removed, open an issue.
 
 ## License
 MIT. See [LICENSE](LICENSE). The Kenney art is CC0, which is public domain.
-
-## Choosing which courses are played
-The file `cfg/game/mg-deathrun/gs_map/maps.yml` says which installed courses are drawn, voted on and nominated. A server operator can replace it with `cfg/server/addons/gs_map/maps.yml` in the `--config` directory. Start that file with `merge: true` to add to the shipped list, and use `remove: [ids]` to drop courses.
-
-| Setting or command | What it does |
-| --- | --- |
-| `map_rotation_file` in `config_courses/game.yml` | Names a different rotation file |
-| `dr_rotation <name>` | Switches to a named rotation (the shipped file has `main`, every course, and `short`, which plays in written order); with no name it lists them |
-| `dr_maps_reload` | Reads the file again |
-| `shuffle_courses` in `config_courses/game.yml` | Random or in-order choice when no rotation file names rotations (default on) |
-
-A course left out of the rotation stays installed: the map menu and an admin can still load it, marked "not in rotation". The file can also rename the vote commands. The format is gs-map's `GSMapRotationFile`.
