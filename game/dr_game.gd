@@ -1142,8 +1142,12 @@ func _watch_course() -> void:
 	if stage == null or stage.doc.is_empty() or phase == Phase.IDLE:
 		return
 
+	_ask_course()
+	_watch_seat = -1
+
 	for id: StringName in players:
 		var player: DrPlayer = players[id]
+		_watch_seat += 1
 
 		# A death can decide the round, and gs-match can end it inside the call: nothing after
 		# that is this round's.
@@ -1178,7 +1182,7 @@ func _watch_course() -> void:
 
 		_note_reach(id, feet)
 
-		var lethal := stage.lethal_at(feet, player.controller.state.is_crouched(), _tick)
+		var lethal := stage.lethal_to(_watch_seat, feet, player.controller.state.is_crouched(), _tick)
 
 		if lethal >= 0:
 			_kill(player, lethal, DIED_TRAP)
@@ -1188,51 +1192,17 @@ func _watch_course() -> void:
 			_kill(player, _credited(id), DIED_PIT)
 			continue
 
-		if int(sides.get(id, 0)) == RUNNERS and stage.in_finish(feet) \
+		if int(sides.get(id, 0)) == RUNNERS and stage.finishes(_watch_seat, feet, _tick) \
 				and (phase == Phase.RUN or phase == Phase.SHOWDOWN):
 			_finish(player)
 
 
-## The route point a stand-in sent to [param landed] carries on to: the nearest one at or after
-## [param from_index], so it never turns back for a point it has already passed.
-func _route_after(landed: Vector3, from_index: int) -> int:
-	var route := stage.route()
-	var best := from_index
-	var best_distance := INF
-
-	for i in range(from_index, route.size()):
-		var distance := ((route[i] as Dictionary)["at"] as Vector3).distance_to(landed)
-
-		if distance < best_distance:
-			best_distance = distance
-			best = i
-
-	return best
-
-
-## The walkway point a stand-in activator sent to [param landed] carries on from: the nearest one
-## at or after [param from_index], as it has already walked everything before.
-func _walk_after(landed: Vector3, from_index: int) -> int:
-	var points := stage.walkway()
-	var best := from_index
-	var best_distance := INF
-
-	for i in range(maxi(from_index, 0), points.size()):
-		var distance := ((points[i] as Dictionary)["at"] as Vector3).distance_to(landed)
-
-		if distance < best_distance:
-			best_distance = distance
-			best = i
-
-	return best
-
-
 ## Remembers the running trap somebody is in the reach of, for `credit_seconds`.
 func _note_reach(id: StringName, feet: Vector3) -> void:
-	for index in range(stage.trap_count()):
-		if stage.trap_running(index, _tick) and stage.trap_zone(index).has_point(feet + Vector3(0.0, 0.5, 0.0)):
-			_credit[id] = [index, _tick]
-			return
+	var index := stage.reach_of(_watch_seat, feet, _tick)
+
+	if index >= 0:
+		_credit[id] = [index, _tick]
 
 
 ## The trap a fall or a pit is credited to, or -1.
@@ -1788,7 +1758,7 @@ func _bot_take_position(player: DrPlayer, command: GSFpsCommand) -> void:
 		if not stage.route_touches_trap(index):
 			continue
 
-		var progress := stage.route_progress(stage.trap_zone(index).get_center())
+		var progress := stage.zone_progress(index)
 
 		if progress >= 0 and progress < first_progress:
 			first_progress = progress
@@ -1906,6 +1876,7 @@ func _bot_target_trap(player: DrPlayer = null) -> int:
 
 		var zone := stage.trap_zone(index)
 		var arrive := _bot_walk_distance(player, index) / maxf(config.run_speed, 0.1) if player != null else 0.0
+		var ahead := stage.zone_progress(index)
 
 		for runner in players_on(RUNNERS):
 			if not runner.is_alive() or runner.watching or runner.at_end:
@@ -1915,10 +1886,8 @@ func _bot_target_trap(player: DrPlayer = null) -> int:
 			# Ahead of a runner or around them, never wholly behind: a trap the runners have
 			# passed is not one to walk back to. A course with a route is measured along it (it
 			# may bend); one without runs along -Z.
-			var ahead := stage.route_progress(zone.get_center())
-
 			if ahead >= 0:
-				if ahead < stage.route_progress(at):
+				if ahead < stage.along_route(at):
 					continue
 			elif zone.position.z > at.z + 0.5:
 				continue

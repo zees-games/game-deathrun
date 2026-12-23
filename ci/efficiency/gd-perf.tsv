@@ -102,7 +102,7 @@ game/dr_client_state.gd::touch_layout::string_build	1
 game/dr_client_world.gd::_apply_map_config::string_build	3
 game/dr_config.gd::describe::untyped_array	1
 game/dr_config.gd::validate::string_build	2
-game/dr_course.gd::<members>::untyped_array	3
+game/dr_course.gd::<members>::untyped_array	2
 game/dr_course.gd::_add_contact_shade::alloc	2
 game/dr_course.gd::_add_contact_shade::dynamic_call	1
 game/dr_course.gd::_add_contact_shade::string_build	1
@@ -124,7 +124,6 @@ game/dr_course.gd::_make_trap::untyped_array	3
 game/dr_course.gd::_material::alloc	1
 game/dr_course.gd::_material::dynamic_call	1
 game/dr_course.gd::_material::untyped_array	1
-game/dr_course.gd::_part_rest::untyped_array	1
 game/dr_course.gd::_put_on_world_layer::alloc	1
 game/dr_course.gd::_running::untyped_array	1
 game/dr_course.gd::_static_box::untyped_array	1
@@ -255,7 +254,6 @@ game/dr_game.gd::_send_to_end::alloc	1
 game/dr_game.gd::_set_phase::alloc	1
 game/dr_game.gd::_shoot_toys::untyped_array	1
 game/dr_game.gd::_step::dynamic_call	1
-game/dr_game.gd::_weapon_pool::alloc	3
 game/dr_game.gd::arm::alloc	1
 game/dr_game.gd::bot_walk_toward::untyped_array	1
 game/dr_game.gd::build_stage::untyped_array	1
@@ -359,7 +357,6 @@ game/dr_module_vote.gd::_wire_vote_world::alloc	1
 game/dr_module_vote.gd::_wire_vote_world::dynamic_call	3
 game/dr_module_vote.gd::_wire_vote_world::string_build	1
 game/dr_player.gd::<members>::untyped_array	1
-game/dr_player.gd::_atlas::string_build	1
 game/dr_player.gd::_go_through::untyped_array	1
 game/dr_player.gd::_rig::node_lookup	1
 game/dr_player.gd::describe::untyped_array	1

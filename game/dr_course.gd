@@ -1,6 +1,5 @@
-extends "dr_course_world.gd"
+extends "dr_course_table.gd"
 
-const DrCourseDoc := preload("dr_course_doc.gd")
 const DrPaths := preload("dr_paths.gd")
 
 ## A course built from its document: the pieces, the traps and their buttons, where every
@@ -31,8 +30,6 @@ const DrPaths := preload("dr_paths.gd")
 ## step, so a client replaying six predicted ticks in one frame swept all six against a
 ## trapdoor a frame old. A static body's transform, written through `PhysicsServer3D` as well
 ## as the node ([method _place]), is applied at once.
-
-const CHANNEL := "dr.course"
 
 ## The capsule a player is measured as, in metres. Matches [DrPlayer]'s tunables.
 const PLAYER_RADIUS := 0.35
@@ -85,20 +82,11 @@ signal built()
 ## The collision layout everything is put on. Set by [DrGame] before [method build].
 var physics: GSPhysicsLayout = null
 
-## Ticks a second, for turning a tick into the time every formula is written in.
-var tick_rate: int = 64
-
 ## Whether the start gate stands. [DrGame] closes it for the countdown.
 var gate_closed: bool = false:
 	set(value):
 		gate_closed = value
 		_place_gate()
-
-## One per still or always-moving piece, in document order.
-var pieces: Array[Dictionary] = []
-
-## One per trap, in document order: `{spec, node, parts: [{spec, node, moving, carrier}], button}`.
-var traps: Array[Dictionary] = []
 
 ## What [method lethal_at] and [method teleport_at] ask of [member pieces] every tick for every
 ## player, read once per build: the kill boxes as `[frame, size]` and the teleport specs, in document
@@ -110,14 +98,6 @@ var _piece_index_size: int = -1
 ## [method route_touches_trap]'s answer per trap, computed once per build (-1 unread): the
 ## route and the zones are the document's, and the bots ask it several times a tick.
 var _route_touches: PackedInt32Array = PackedInt32Array()
-
-## trap index -> the tick its button was last pressed on, or -1. THE state of a course; see
-## the class note.
-var fired: PackedInt32Array = PackedInt32Array()
-
-## Collider instance id -> `[piece index, -1]` or `[trap index, part index]` with a flag in
-## the third slot saying which. For the carry.
-var _by_collider: Dictionary = {}
 
 ## The tick the moving pieces were last posed at, so a second call for the same tick is free.
 var _posed_tick: int = -2147483648
@@ -664,12 +644,6 @@ static func _button_material(ready: bool) -> StandardMaterial3D:
 	return _ready_material if ready else _spent_material
 
 
-## Where a part rests: its document transform, before any trap has moved it.
-static func _part_rest(part: Dictionary) -> Transform3D:
-	var basis := _yaw_basis(float(part["yaw"])) * Basis(Vector3.RIGHT, deg_to_rad(float(part["pitch"])))
-	return Transform3D(basis, part["at"])
-
-
 ## How far out a trap is, 0 at rest and 1 at full, [param seconds] after its button was
 ## pressed. Negative seconds is "not pressed".
 ##
@@ -772,12 +746,14 @@ func set_fired(index: int, tick: int) -> void:
 		return
 
 	fired[index] = tick
+	_forget_asked()
 	_posed_tick = -2147483648
 
 
 ## Every trap home, for the top of a round.
 func reset_traps() -> void:
 	fired.fill(-1)
+	_forget_asked()
 	_posed_tick = -2147483648
 
 
@@ -1278,6 +1254,7 @@ func _index_pieces() -> void:
 
 
 func _forget_lookups() -> void:
+	_forget_tables()
 	_zone_cache.clear()
 	_kill_boxes.clear()
 	_teleport_specs.clear()

@@ -36,6 +36,9 @@ var _bot_hands: Dictionary = {}
 ## Bots: player id -> the middle of what a bot just landed on, while it stops and steps back to it before the next jump.
 var _bot_settle: Dictionary = {}
 
+## Whose turn it is in the course's look at everybody: their place in [member players]. See [method _ask_course].
+var _watch_seat := -1
+
 ## Whether there is something to stand on under [param point], within a metre and a half down.
 ## A ray through the world layer, so a trapdoor that has opened is not a floor.
 func _floor_at(point: Vector3) -> bool:
@@ -273,3 +276,54 @@ func _bot_settle_step(player: DrPlayer, command: GSFpsCommand, at: Vector3) -> b
 
 	_bot_settle.erase(player.player_id)
 	return false
+
+
+## The route point a stand-in sent to [param landed] carries on to: the nearest one at or after
+## [param from_index], so it never turns back for a point it has already passed.
+func _route_after(landed: Vector3, from_index: int) -> int:
+	var route := stage.route()
+	var best := from_index
+	var best_distance := INF
+
+	for i in range(from_index, route.size()):
+		var distance := ((route[i] as Dictionary)["at"] as Vector3).distance_to(landed)
+
+		if distance < best_distance:
+			best_distance = distance
+			best = i
+
+	return best
+
+
+## The walkway point a stand-in activator sent to [param landed] carries on from: the nearest one
+## at or after [param from_index], as it has already walked everything before.
+func _walk_after(landed: Vector3, from_index: int) -> int:
+	var points := stage.walkway()
+	var best := from_index
+	var best_distance := INF
+
+	for i in range(maxi(from_index, 0), points.size()):
+		var distance := ((points[i] as Dictionary)["at"] as Vector3).distance_to(landed)
+
+		if distance < best_distance:
+			best_distance = distance
+			best = i
+
+	return best
+
+
+## Asks the course about everybody at once, for [method DrGame._watch_course] to read by seat (their place in
+## [member players]). Nobody is left out, so a seat is only a count.
+func _ask_course() -> void:
+	if not stage.watches():
+		return
+
+	var feet := PackedVector3Array()
+	var crouched := PackedByteArray()
+
+	for id: StringName in players:
+		var state: GSFpsState = (players[id] as DrPlayer).controller.state
+		feet.append(state.position)
+		crouched.append(int(state.is_crouched()))
+
+	stage.ask_watch(feet, crouched, _tick)

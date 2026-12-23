@@ -350,13 +350,13 @@ func _after_tick(tick: int, state: GSFpsState) -> void:
 		return
 
 	if state.mode == GSFpsState.Mode.GROUND and state.ground_id != 0:
-		var moved := stage.carry(state.ground_id, state.position, tick)
+		var moved := stage.carried(state.ground_id, state.position, tick)
 
 		if moved != Vector3.ZERO:
 			state.position += moved
 
 	# Wind, in any mode: the same kind of exact displacement as the carry, so it predicts.
-	var blown := stage.push_at(state.position, state.is_crouched(), tick)
+	var blown := stage.wind_at(state.position, state.is_crouched(), tick)
 
 	if blown != Vector3.ZERO:
 		state.position += blown
@@ -367,7 +367,7 @@ func _after_tick(tick: int, state: GSFpsState) -> void:
 	# Not for a runner who has finished (they walk the end arena freely): `at_end` is replicated, so a
 	# predicting client agrees with the server about it.
 	if not at_end:
-		var sent := stage.teleport_at(state.position, team == RUNNER_TEAM)
+		var sent := stage.sends(state.position, team == RUNNER_TEAM)
 
 		if not sent.is_empty():
 			_go_through(state, sent)
