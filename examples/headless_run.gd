@@ -13,7 +13,7 @@ const DrTestToys := preload("dr_test_toys.gd")
 
 const SECTIONS := 34
 
-const CHECKS := 185
+const CHECKS := 186
 
 
 func _ready() -> void:

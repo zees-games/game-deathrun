@@ -245,6 +245,10 @@ func _test_the_client_settings() -> void:
 	settings.menu.handle_event(tab)
 	_check(board != null and not board.is_open() and not settings.is_open(), "and letting go puts it away")
 
+	# The shared interactive board: right button, profile click on a player but not a bot, row menu.
+	var probe: Dictionary = await GSMenuScoreboardProbe.run(board, get_tree())
+	_check(bool(probe.get("ok", false)), "the board goes interactive, a click opens a player's profile and a right click gives a menu", str(probe))
+
 	remove_child(client)
 	client.free()
 	await get_tree().process_frame
