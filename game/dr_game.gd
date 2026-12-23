@@ -540,6 +540,7 @@ func remove_player(player_id: StringName) -> void:
 	for table in [_bot_route, _bot_walk, _bot_goal, _bot_hands, _bot_watch, _bot_stuck, _bot_settle, _credit, _grace]:
 		(table as Dictionary).erase(player_id)
 
+	_bot_native().forget(player)
 	player.queue_free()
 
 	if spectate != null:
@@ -1623,6 +1624,9 @@ func set_tick_rate(rate: int) -> bool:
 ## button of the trap the runners are about to reach and presses it when one is in it; either,
 ## at the end, fights.
 func _drive_bots() -> void:
+	var together := _bot_native().runs()
+	_bot_runners.clear()
+
 	for id: StringName in players:
 		var player: DrPlayer = players[id]
 
@@ -1641,10 +1645,64 @@ func _drive_bots() -> void:
 			_bot_fight(player, command)
 		elif int(sides.get(id, 0)) == ACTIVATORS:
 			_bot_activate(player, command)
+		elif together:
+			_bot_runners.append(player)
+			continue
 		else:
 			_bot_run(player, command)
 
 		player.controller.apply_command(command)
+
+	if not _bot_runners.is_empty():
+		_run_bots(_bot_runners)
+
+
+## [method _bot_run] for every one of [param runners], steered in one call.
+func _run_bots(runners: Array[DrPlayer]) -> void:
+	var goals := PackedInt32Array()
+
+	for player in runners:
+		goals.append(int(_bot_route.get(player.player_id, 0)))
+
+	var world := get_world_3d() # perf-lint: allow singleton_lookup once a tick
+	var space := world.direct_space_state if world != null else null # perf-lint: allow singleton_lookup once a tick
+	var rules := PackedFloat64Array()
+	rules.append(config.run_speed)
+	rules.append(config.gravity)
+	rules.append(config.jump_height)
+	rules.append(config.air_accelerate)
+	var mask := physics.layer_mask(&"world") if physics != null else 1
+	var steps := _bot_native().steer(stage, runners, goals, Vector2i(_tick, tick_rate), rules, mask, space)
+
+	for seat in range(runners.size()):
+		var player := runners[seat]
+		var command := GSFpsCommand.new()
+		command.yaw = player.controller.state.yaw
+		command.pitch = player.controller.state.pitch
+
+		if steps.is_empty():
+			_bot_run(player, command)
+		else:
+			_take_step(player, command, goals[seat], steps, seat * DrBotTable.STRIDE)
+
+		player.controller.apply_command(command)
+
+
+## Writes the step at [param from] in [param steps] into [param command], for a runner heading for [param goal].
+func _take_step(player: DrPlayer, command: GSFpsCommand, goal: int, steps: PackedFloat64Array, from: int) -> void:
+	var next := int(steps[from + 3])
+
+	if DrBotTable.press(command, steps, from) and not _bot_fumbles(player, mini(goal, stage.route().size() - 1)):
+		command.set_button(GSFpsCommand.BUTTON_JUMP, true)
+
+	if next != goal:
+		_bot_route[player.player_id] = next
+
+
+## A fumble is a jump not taken, fixed per bot, waypoint and round.
+func _bot_fumbles(player: DrPlayer, index: int) -> bool:
+	var draw := random.stream_for(&"bot_fumble", round_number * 65536 + int(player.entity_id % 256) * 256 + index)
+	return draw.next_range_f(0.0, 100.0) < config.bot_fumble_chance
 
 
 ## A stand-in runner: along the route, and over every gap the route lands it across.
@@ -1719,13 +1777,8 @@ func _bot_take_off(player: DrPlayer, command: GSFpsCommand, point: Dictionary, i
 			var at_edge := not _floor_at(at + heading * 0.35)
 			var gap_ahead := not _floor_at(at + heading * 0.7) and not _floor_at(at + heading * 1.4)
 
-			if at_edge or (gap_ahead and fast_enough):
-				# A fumble is a jump not taken, fixed per bot, waypoint and round.
-				var draw := random.stream_for(&"bot_fumble",
-					round_number * 65536 + int(player.entity_id % 256) * 256 + index)
-
-				if draw.next_range_f(0.0, 100.0) >= config.bot_fumble_chance:
-					command.set_button(GSFpsCommand.BUTTON_JUMP, true)
+			if (at_edge or (gap_ahead and fast_enough)) and not _bot_fumbles(player, index):
+				command.set_button(GSFpsCommand.BUTTON_JUMP, true)
 
 
 ## Jumps when the bot has been running for a second and got nowhere.
@@ -1862,39 +1915,24 @@ func _bot_target_trap(player: DrPlayer = null) -> int:
 		if not held.is_empty() and _tick - int(held[1]) < tick_rate / 2 and stage.trap_ready(int(held[0]), _tick):
 			return int(held[0])
 
-	var best := -1
-	var best_score := INF
+	var ready := PackedInt32Array()
+	var arrives := PackedFloat64Array()
 
 	for index in range(stage.trap_count()):
-		if not stage.trap_ready(index, _tick) or not stage.route_touches_trap(index):
-			continue
+		if stage.trap_ready(index, _tick) and stage.route_touches_trap(index):
+			ready.append(index)
+			arrives.append(_bot_walk_distance(player, index) / maxf(config.run_speed, 0.1) if player != null else 0.0)
 
-		var zone := stage.trap_zone(index)
-		var arrive := _bot_walk_distance(player, index) / maxf(config.run_speed, 0.1) if player != null else 0.0
-		var ahead := stage.zone_progress(index)
+	var running := PackedVector3Array()
 
-		for runner in players_on(RUNNERS):
-			if not runner.is_alive() or runner.watching or runner.at_end:
-				continue
+	for runner in players_on(RUNNERS):
+		if runner.is_alive() and not runner.watching and not runner.at_end:
+			running.append(runner.controller.state.position)
 
-			var at := runner.controller.state.position
-			# Ahead of a runner or around them, never wholly behind: a trap the runners have
-			# passed is not one to walk back to. A course with a route is measured along it (it
-			# may bend); one without runs along -Z.
-			if ahead >= 0:
-				if ahead < stage.along_route(at):
-					continue
-			elif zone.position.z > at.z + 0.5:
-				continue
+	var best := _bot_native().choose_trap(stage, ready, arrives, running, config.run_speed)
 
-			var distance := at.distance_to(zone.get_center())
-			# Seconds late, with a second's grace for the zone's width; ties go to the nearer zone.
-			var late := maxf(arrive - distance / maxf(config.run_speed, 0.1) - 1.0, 0.0)
-			var score := late * 100.0 + distance * 0.001
-
-			if score < best_score:
-				best_score = score
-				best = index
+	if best == DrCourse.UNREAD:
+		best = _nearest_trap(ready, arrives, running)
 
 	if player != null:
 		_bot_goal[player.player_id] = [best, _tick]

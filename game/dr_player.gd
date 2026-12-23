@@ -349,17 +349,8 @@ func _after_tick(tick: int, state: GSFpsState) -> void:
 	if stage == null or not is_instance_valid(stage) or watching:
 		return
 
-	if state.mode == GSFpsState.Mode.GROUND and state.ground_id != 0:
-		var moved := stage.carried(state.ground_id, state.position, tick)
-
-		if moved != Vector3.ZERO:
-			state.position += moved
-
-	# Wind, in any mode: the same kind of exact displacement as the carry, so it predicts.
-	var blown := stage.wind_at(state.position, state.is_crouched(), tick)
-
-	if blown != Vector3.ZERO:
-		state.position += blown
+	var ground := state.ground_id if state.mode == GSFpsState.Mode.GROUND else 0
+	state.position = stage.moves(ground, state.position, state.is_crouched(), tick)
 
 	# A teleport, last: after the carry and the wind, so a floor that carried someone onto a pad
 	# sends them from where they ended up. The same pure function of position on the server and

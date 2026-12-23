@@ -10,6 +10,8 @@ mg-wipeout's obstacles are functions of the tick alone, so nothing about them is
 - A client that hears of a press after it has predicted past it re-poses the past on its next reconciliation, because the replay asks the course where the part was at each replayed tick, and the course now knows.
 - A joiner's READY is answered with every trap already pressed and when.
 
+**With gs-sim, one call poses the course** (`GSSimCoursePose`, filled in `dr_course_table.gd`): it writes the transforms and switches, and answers which tells and buttons to redraw. `DrCourse.moves` asks it for the carry and the wind. A course that overrides one of `POSE_HOOKS` or `MOVE_HOOKS` is answered by script. `course_verify` does not compare the poses.
+
 **Killers are not solid; carriers are.** A lethal part is measured (`DrCourse.lethal_at`: five samples up the player's capsule against each part's box), never collided: a solid spike wall would push somebody out of itself before the test found them in it, in a direction that depends on resolution order, which two machines do not agree on. A solid moving part (a trapdoor leaf, a log, a falling block) carries whoever stands on it by the exact displacement `pose(t+dt)·pose(t)⁻¹·p − p`, inside the player's own tick, so a predicting client is carried exactly as the server carries it. **Whether a trap killed somebody is the server's**: a death arrives as an event, never predicted, because a client that decided it had died could decide it had not.
 
 **Moving parts are STATIC bodies, teleported** (mg-wipeout's finding): a kinematic body's new transform lands a physics step late, and a replay of six ticks in one frame would sweep all six against a trapdoor a frame old.

@@ -156,7 +156,6 @@ game/dr_course.gd::light_fingerprint::string_build	2
 game/dr_course.gd::light_fingerprint::untyped_array	2
 game/dr_course.gd::part_transform::string_build	1
 game/dr_course.gd::part_transform::untyped_array	2
-game/dr_course.gd::pose_at_time::node_lookup	1
 game/dr_course.gd::pose_at_time::untyped_array	1
 game/dr_course.gd::push_at::untyped_array	1
 game/dr_course.gd::route::alloc	1

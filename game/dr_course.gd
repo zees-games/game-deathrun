@@ -985,6 +985,14 @@ func pose_at(tick: int) -> void:
 func pose_at_time(seconds: float) -> void:
 	_posed_time = seconds
 	_posed_tick = -2147483648
+	_write_tables()
+
+	if _poses:
+		var changed: PackedInt32Array = _pose_table.pose(seconds, fired, maxi(tick_rate, 1))
+		for at in range(0, changed.size(), 2):
+			_draw_trap(changed[at], changed[at + 1] & 1 != 0, changed[at + 1] & 2 != 0)
+		return
+
 	for piece in pieces:
 		if bool(piece["moving"]):
 			_place(piece["node"], transform_of(piece, seconds))
@@ -1018,12 +1026,21 @@ func pose_at_time(seconds: float) -> void:
 			# learn to walk through.
 			if bool(part["switched"]):
 				node.visible = e >= 0.5
-		_draw_tell(index, lit)
-		if not trap.has("cap"):
-			trap["cap"] = (trap["button"] as Node3D).get_node_or_null(^"Cap")
-		var cap := trap["cap"] as MeshInstance3D
-		if cap != null:
-			cap.material_override = _button_material(ready)
+		_draw_trap(index, lit, ready)
+
+
+## Trap [param index]'s tell, lit or not, and its button's cap in the colour of ready or not.
+func _draw_trap(index: int, lit: bool, ready: bool) -> void:
+	var trap: Dictionary = traps[index] # perf-lint: allow untyped_array a trap's own entry
+	_draw_tell(index, lit)
+
+	if not trap.has("cap"):
+		trap["cap"] = (trap["button"] as Node3D).get_node_or_null(^"Cap") # perf-lint: allow node_lookup once a trap
+
+	var cap := trap["cap"] as MeshInstance3D
+
+	if cap != null:
+		cap.material_override = _button_material(ready)
 
 
 static var _tell_overlay: StandardMaterial3D = null

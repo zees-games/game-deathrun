@@ -20,7 +20,7 @@ Read the family [CLAUDE.md](../../CLAUDE.md) first; this file is only what is sp
 | Path | What |
 | --- | --- |
 | `game/dr_course.gd` | THE FILE: a document built; every trap a function of the tick and its press; `lethal_at`, the carry, the tell's flash |
-| `game/dr_course_table.gd`, `dr_native.gd` | the same questions asked of gs-sim (`GSSimTraps`, `GSSimZones`) once a tick for everybody; the script answers with no library, and for a system whose hook a script overrides |
+| `game/dr_course_table.gd`, `dr_bot_table.gd`, `dr_native.gd` | the same questions asked of gs-sim (`GSSimTraps`, `GSSimZones`; posing and the carry `GSSimCoursePose`; stand-ins `GSSimCourseBots`) once a tick for everybody; the script answers with no library, and for a system whose hook a script overrides |
 | `game/dr_course_doc.gd`, `dr_catalogue.gd` | what a course is (pieces, traps as parts on a timeline, places), validated; every document the server has, the built-in practice course, what is next |
 | `game/dr_game.gd`, `dr_rules.gd` | the simulation: the draw, buttons, deaths, the end, both kinds of bot; a `GSMatchRules` whose outcome is whatever `DrGame` decided |
 | `game/dr_player.gd`, `dr_controller.gd` | one person (movement, the carry, side, hands); `GSFpsController` with the pre/post-simulate hooks the course needs |

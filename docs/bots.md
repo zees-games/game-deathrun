@@ -11,6 +11,8 @@ Runners follow the document's `route`. **A `jump` point is where a jump LANDS**;
 - **Jump at the edge, or earlier only if fast enough** (speed × a standing jump's airtime ≥ the distance to the landing). From the middle of a small block the stride ahead is already over the gap, and the bot took off at walking pace.
 - **The air brake is measured along the velocity**, not along the line to the target (mg-wipeout's finding): a block half a metre to the side projected a two-metre overshoot onto nothing. The brake is the constant deceleration `2·over/t²`.
 
+**With gs-sim, every runner of a tick is steered in one call** (`DrGame._run_bots`, `dr_bot_table.gd`, `GSSimCourseBots`), and the same table chooses an activator's trap. `_bot_run` answers without the library and for a world whose script overrides one of `DrBotTable.RUN_HOOKS`; change a rule in both. The fumble's draw stays in script (`_bot_fumbles`).
+
 ## Activators
 
 During the countdown an activator walks to the first trap's button (`_bot_take_position`), because it runs at the runners' speed and one that set off with the gate never catches them. Activators walk straight along the walkway to the button of the ready trap whose zone the nearest live runner is closest to (never one wholly behind the runners), and press it once a runner has been in its zone for `bot_trap_delay` (0.25 s). Straight walking is why every course's walkway is straight; `headless_courses` walks one to every button.

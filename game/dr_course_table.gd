@@ -12,7 +12,10 @@ const TRAP_HOOKS: PackedStringArray = ["lethal_at", "push_at", "carry", "transfo
 	"extension", "duration", "_since", "_running", "trap_extension", "trap_running", "trap_zone", "_compute_trap_zone",
 	"_index_pieces", "_capsule_in_box", "_yaw_basis"]
 const ZONE_HOOKS: PackedStringArray = ["teleport_at", "in_finish", "_index_pieces", "_inside", "_yaw_basis"]
-const ROUTE_HOOKS: PackedStringArray = ["route_progress", "route"]
+const ROUTE_HOOKS: PackedStringArray = ["route_progress", "route", "along_route", "zone_progress"]
+## What placing the course's nodes and moving a player with them replace, with [constant TRAP_HOOKS].
+const POSE_HOOKS: PackedStringArray = ["pose_at_time", "_place", "_draw_trap", "is_telling", "trap_ready"]
+const MOVE_HOOKS: PackedStringArray = ["moves", "carried", "wind_at"]
 
 enum Zone { RUNNER_PAD, ACTIVATOR_PAD, FINISH }
 
@@ -54,6 +57,10 @@ var _trap_table: Variant = null
 var _zone_table: Variant = null
 var _route_table: Variant = null
 var _tables_for := Vector2i(-1, -1)
+## The course's nodes over the trap table (`GSSimCoursePose`), and which of its two answers no script overrides.
+var _pose_table: Variant = null
+var _poses := false
+var _moves := false
 ## piece index -> its carrier in the trap table, or -1.
 var _movers := PackedInt32Array()
 var _has_wind := false
@@ -207,6 +214,37 @@ func _carried_by(where: Array, at: Vector3, tick: int) -> Vector3: # perf-lint: 
 		if _movers[index] >= 0 and bool(pieces[index]["moving"]) else Vector3.ZERO
 
 
+## Where a player with its feet at [param at] is once the floor it stands on ([param ground_id], 0 for none) and then
+## the wind have moved it for [param tick].
+func moves(ground_id: int, at: Vector3, crouched: bool, tick: int) -> Vector3:
+	_write_tables()
+
+	if _moves and not course_verify:
+		return _pose_table.moved(ground_id, at, crouched, tick, fired, maxi(tick_rate, 1))
+
+	if ground_id != 0:
+		var ridden := carried(ground_id, at, tick)
+
+		if ridden != Vector3.ZERO:
+			at += ridden
+
+	# Wind, in any mode: the same kind of exact displacement as the carry, so it predicts.
+	var blown := wind_at(at, crouched, tick)
+	return at + blown if blown != Vector3.ZERO else at
+
+
+## The trap of [param traps_ready] a stand-in activator should press, as [param bots] (`GSSimCourseBots`) chooses it:
+## -1 for none, [constant UNREAD] when the script has to answer.
+func choose_trap(bots: Variant, traps_ready: PackedInt32Array, arrive: PackedFloat64Array,
+		runners: PackedVector3Array, run_speed: float) -> int:
+	_write_tables()
+
+	if bots == null or course_verify or _trap_table == null or _route_table == null:
+		return UNREAD
+
+	return bots.choose_trap(_trap_table, _route_table, traps_ready, arrive, runners, run_speed)
+
+
 ## [method teleport_at] through the table.
 func sends(feet: Vector3, runner: bool) -> Array[Variant]:
 	_write_tables()
@@ -261,7 +299,15 @@ func _forget_tables() -> void:
 	_trap_table = null
 	_zone_table = null
 	_route_table = null
+	_pose_table = null
+	_poses = false
+	_moves = false
 	_tables_for = Vector2i(-1, -1)
+
+	# Whoever poses next starts from nothing: the table and the script each remember only their own last pose.
+	for trap in traps:
+		trap["settled_on"] = -2
+		var _posed := trap.erase("pose_key")
 
 
 func _is_asked(seat: int, feet: Vector3, tick: int) -> bool:
@@ -303,8 +349,13 @@ func _build_tables() -> void:
 	if GSSim.has(&"zones") and not DrNative.overridden(self, "dr_course.gd", ZONE_HOOKS, "course zones"):
 		_zone_table = _make_zone_table()
 
+	if _trap_table != null and GSSim.has(&"deathrun"):
+		_poses = not DrNative.overridden(self, "dr_course.gd", POSE_HOOKS, "course poses")
+		_moves = not DrNative.overridden(self, "dr_course.gd", MOVE_HOOKS, "course carry")
+		_pose_table = _make_pose_table() if _poses or _moves else null
+
 	GSLog.debug(CHANNEL, "native tables", {
-		"traps": _trap_table != null, "route": _route_table != null, "zones": _zone_table != null})
+		"poses": _poses, "moves": _moves, "traps": _trap_table != null, "route": _route_table != null, "zones": _zone_table != null})
 
 
 func _make_trap_table() -> Variant:
@@ -360,6 +411,42 @@ func _build_piece(table: Object, kind: String, spec: Dictionary) -> int: # perf-
 			return table.add_turntable(yaw, spec["at"], float(spec["speed"]), float(spec.get("phase", 0.0)))
 
 	return -1
+
+
+func _make_pose_table() -> Variant:
+	var table: Variant = ClassDB.instantiate(&"GSSimCoursePose")
+	table.setup(_trap_table)
+
+	for index in range(traps.size()):
+		var trap: Dictionary = traps[index] # perf-lint: allow untyped_array a trap's own entry
+		var spec: Dictionary = trap["spec"] # perf-lint: allow untyped_array an entry of the course document
+		var timing: Dictionary = spec["timing"] # perf-lint: allow untyped_array an entry of the course document
+		table.add_trap(float(trap["settle"]), float(spec["cooldown"]), float(timing.get("tell", 0.0)))
+
+		for item in range((trap["parts"] as Array).size()):
+			var part: Dictionary = trap["parts"][item] # perf-lint: allow untyped_array a trap's own entry
+			if is_instance_valid(part["node"]):
+				table.add_part(index, item, part["node"], bool(part["moving"]), bool(part["switched"]))
+
+	for index in range(pieces.size()):
+		if _movers[index] >= 0 and bool(pieces[index]["moving"]) and is_instance_valid(pieces[index]["node"]):
+			table.add_mover(_movers[index], pieces[index]["node"])
+
+	for collider: int in _by_collider:
+		_add_carrier(table, collider, _by_collider[collider])
+
+	return table
+
+
+## Whoever stands on [param collider] rides what [param where] names, if that moves.
+func _add_carrier(table: Object, collider: int, where: Array) -> void: # perf-lint: allow untyped_array _by_collider's entry
+	var index := int(where[0])
+
+	if where.size() > 2:
+		if bool(traps[index]["parts"][int(where[1])]["moving"]):
+			table.add_carrier(collider, index, int(where[1]))
+	elif _movers[index] >= 0 and bool(pieces[index]["moving"]):
+		table.add_carrier(collider, -1, _movers[index])
 
 
 func _make_route_table() -> Variant:

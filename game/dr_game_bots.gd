@@ -5,6 +5,7 @@ extends Node3D
 const DrConfig := preload("dr_config.gd")
 const DrCourse := preload("dr_course.gd")
 const DrPlayer := preload("dr_player.gd")
+const DrBotTable := preload("dr_bot_table.gd")
 
 ## The preset the bots' numbers are taken relative to, so medium plays as before presets.
 ## Fewest walkway points a round's first step may skip, counting from the spawn (point -1).
@@ -36,8 +37,55 @@ var _bot_hands: Dictionary = {}
 ## Bots: player id -> the middle of what a bot just landed on, while it stops and steps back to it before the next jump.
 var _bot_settle: Dictionary = {}
 
+## The stand-ins' native side, made with the first one that moves. See [method _bot_native].
+var _bot_table: DrBotTable = null
+
+## This tick's runners, for [member _bot_table] to steer together.
+var _bot_runners: Array[DrPlayer] = []
+
 ## Whose turn it is in the course's look at everybody: their place in [member players]. See [method _ask_course].
 var _watch_seat := -1
+
+
+func _bot_native() -> DrBotTable:
+	if _bot_table == null:
+		_bot_table = DrBotTable.new(self)
+
+	return _bot_table
+
+
+## The trap of [param ready] a stand-in is [param arrives] seconds from that suits [param running] best, or -1.
+func _nearest_trap(ready: PackedInt32Array, arrives: PackedFloat64Array, running: PackedVector3Array) -> int:
+	var best := -1
+	var best_score := INF
+
+	for place in range(ready.size()):
+		var index := ready[place]
+		var arrive := arrives[place]
+		var zone := stage.trap_zone(index)
+		var ahead := stage.zone_progress(index)
+
+		for at in running:
+			# Ahead of a runner or around them, never wholly behind: a trap the runners have
+			# passed is not one to walk back to. A course with a route is measured along it (it
+			# may bend); one without runs along -Z.
+			if ahead >= 0:
+				if ahead < stage.along_route(at):
+					continue
+			elif zone.position.z > at.z + 0.5:
+				continue
+
+			var distance := at.distance_to(zone.get_center())
+			# Seconds late, with a second's grace for the zone's width; ties go to the nearer zone.
+			var late := maxf(arrive - distance / maxf(config.run_speed, 0.1) - 1.0, 0.0)
+			var score := late * 100.0 + distance * 0.001
+
+			if score < best_score:
+				best_score = score
+				best = index
+
+	return best
+
 
 ## Whether there is something to stand on under [param point], within a metre and a half down.
 ## A ray through the world layer, so a trapdoor that has opened is not a floor.
