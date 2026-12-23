@@ -1,8 +1,8 @@
 {
-    "id": "game-deathrun",
-    "name": "Deathrun",
-    "settings": "deathrun",
-    "bots": 3,
+	"id": "deathrun",
+	"name": "Deathrun",
+	"settings": "deathrun",
+	"bots": 3,
 	"server_scene": "res://scenes/dr_server.tscn",
 	"module": "res://game/dr_module.gd",
 	"max_players": 24
