@@ -157,6 +157,9 @@ var ragdoll_rules: GSPlayerRagdollRules = GSPlayerRagdollRules.new()
 ## walk pushes one). Bound by the module (REPLICATED) and followed by a client, which draws them.
 var toy_rules: GSPropBodyRules = GSPropBodyRules.new()
 
+## This tick's walkers against the toys, kept between ticks.
+var _toy_push := preload("dr_toy_push.gd").new()
+
 ## Guns lying about (`dr_weapon_layer.gd`), built on both ends, and the `sv_weapon_drop*` rules it runs under: bound by the module, REPLICATED.
 var weapon_layer: DrWeaponLayer = null
 var drop_rules: GSWeaponDropRules = _walk_over_drops()
