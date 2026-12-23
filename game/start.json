@@ -1,0 +1,6 @@
+{
+    "id": "game-deathrun",
+    "name": "Deathrun",
+    "settings": "deathrun",
+    "bots": 3
+}

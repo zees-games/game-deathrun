@@ -13,6 +13,7 @@ config_version=5
 config/name="Deathrun"
 config/description="One long course of traps. The runners run it; the activators, drawn each round, press the buttons. Whoever reaches the end is handed a weapon and the activators are called down to meet them."
 run/main_scene="res://game/dr.tscn"
+run/main_scene.template="res://addons/gs_menu/launch/gs_native_start.tscn"
 config/features=PackedStringArray("4.7")
 config/icon="res://branding/icon.png"
 config/windows_native_icon="res://branding/icon.ico"
