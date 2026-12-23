@@ -1,7 +1,6 @@
 {
   "format": 1,
   "addons": {
-    "gs_core": 68,
     "gs_lighting": 11,
     "gs_mobile": 1,
     "gs_player_controller": 35
