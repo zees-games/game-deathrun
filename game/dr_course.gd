@@ -1372,14 +1372,10 @@ func walkway() -> Array:
 
 ## The walkway point where trap [param index]'s button is pressed from, or -1.
 func walkway_stop(index: int) -> int:
-	var trap_id := str((traps[index]["spec"] as Dictionary)["id"])
-	var points := walkway()
+	if _walkway_stops.size() != traps.size():
+		_read_walkway(walkway())
 
-	for i in range(points.size()):
-		if str((points[i] as Dictionary)["button"]) == trap_id:
-			return i
-
-	return -1
+	return _walkway_stops[index]
 
 
 ## How far along the route [param point] is: the index of the nearest route point, or -1 for a

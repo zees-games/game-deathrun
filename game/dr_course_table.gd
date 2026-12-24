@@ -67,6 +67,9 @@ var _has_wind := false
 ## Where each pad sends whoever is in it, as [method teleport_at] says it: the activators' pads, then the runners'.
 var _sent: Array[Array] = [[], []]
 var _zone_progress := PackedInt32Array()
+## Each trap's walkway point (-1: none), and how far along the walkway each point is. Read once a build.
+var _walkway_stops := PackedInt32Array()
+var _walkway_lengths := PackedFloat64Array()
 ## The one player [method sends] asks about, reused.
 var _pad_feet := PackedVector3Array([Vector3.ZERO])
 
@@ -288,6 +291,37 @@ func zone_progress(index: int) -> int:
 	return _zone_progress[index]
 
 
+## The flat length of the walkway [param points] between two of its places, in either direction.
+func walkway_between(points: Array, from: int, to: int) -> float: # perf-lint: allow untyped_array the course document's own
+	if _walkway_lengths.size() != points.size():
+		_read_walkway(points)
+
+	return absf(_walkway_lengths[to] - _walkway_lengths[from])
+
+
+func _read_walkway(points: Array) -> void: # perf-lint: allow untyped_array the course document's own
+	var by_button: Dictionary[String, int] = {} # perf-lint: allow alloc once a build
+	var total := 0.0
+	var last := Vector3.ZERO
+	_walkway_lengths.resize(points.size())
+
+	for i in range(points.size()):
+		var point: Dictionary = points[i] # perf-lint: allow untyped_array a row of the course document
+		var at: Vector3 = point["at"]
+		var button := str(point["button"]) # perf-lint: allow string_build once a build
+		total += Vector2(at.x - last.x, at.z - last.z).length() if i > 0 else 0.0
+		last = at
+		_walkway_lengths[i] = total
+
+		if not by_button.has(button):
+			by_button[button] = i
+
+	_walkway_stops.resize(traps.size())
+
+	for index in range(traps.size()):
+		_walkway_stops[index] = by_button.get(str((traps[index]["spec"] as Dictionary)["id"]), -1) # perf-lint: allow string_build once a build
+
+
 ## Drops the last [method ask_watch]: a press or a reset since then changes its answers.
 func _forget_asked() -> void:
 	_asked_tick = NEVER
@@ -303,6 +337,8 @@ func _forget_tables() -> void:
 	_poses = false
 	_moves = false
 	_tables_for = Vector2i(-1, -1)
+	_walkway_stops = PackedInt32Array()
+	_walkway_lengths = PackedFloat64Array()
 
 	# Whoever poses next starts from nothing: the table and the script each remember only their own last pose.
 	for trap in traps:

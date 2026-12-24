@@ -1899,27 +1899,30 @@ func bot_walk_toward(player: DrPlayer, index: int, command: GSFpsCommand) -> boo
 ## would arrive at before the runner has passed (walking its walkway at run speed), else the one
 ## it is likeliest to catch. Chosen by distance alone, an activator spawned far from the first
 ## trap walked toward a button it could never reach while every runner went by. Re-chosen
-## twice a second, so it does not turn round on every step.
+## twice a second, so it does not turn round on every step, each stand-in on a tick of its own.
 func _bot_target_trap(player: DrPlayer = null) -> int:
 	if player != null:
 		var held: Array = _bot_goal.get(player.player_id, [])
 
-		if not held.is_empty() and _tick - int(held[1]) < tick_rate / 2 and stage.trap_ready(int(held[0]), _tick):
+		if not held.is_empty() and _tick < int(held[1]) and (int(held[0]) < 0 or stage.trap_ready(int(held[0]), _tick)):
 			return int(held[0])
 
 	var ready := PackedInt32Array()
 	var arrives := PackedFloat64Array()
-
-	for index in range(stage.trap_count()):
-		if stage.trap_ready(index, _tick) and stage.route_touches_trap(index):
-			ready.append(index)
-			arrives.append(_bot_walk_distance(player, index) / maxf(config.run_speed, 0.1) if player != null else 0.0)
-
 	var running := PackedVector3Array()
 
 	for runner in players_on(RUNNERS):
 		if runner.is_alive() and not runner.watching and not runner.at_end:
 			running.append(runner.controller.state.position)
+
+	for index in range(stage.trap_count() if not running.is_empty() else 0):
+		if stage.trap_ready(index, _tick) and stage.route_touches_trap(index):
+			ready.append(index)
+			arrives.append(_bot_walk_distance(player, index) / maxf(config.run_speed, 0.1) if player != null else 0.0)
+
+	# Nobody to catch or nothing to press: cheap to ask again next tick, so not held.
+	if ready.is_empty():
+		return -1
 
 	var best := _bot_native().choose_trap(stage, ready, arrives, running, config.run_speed)
 
@@ -1927,7 +1930,8 @@ func _bot_target_trap(player: DrPlayer = null) -> int:
 		best = _nearest_trap(ready, arrives, running)
 
 	if player != null:
-		_bot_goal[player.player_id] = [best, _tick]
+		var half := maxi(tick_rate / 2, 1)
+		_bot_goal[player.player_id] = [best, _tick + half - posmod(_tick + player.entity_id, half)]
 
 	return best
 

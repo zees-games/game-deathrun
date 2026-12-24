@@ -58,6 +58,11 @@ func _bot_native() -> DrBotTable:
 func _nearest_trap(ready: PackedInt32Array, arrives: PackedFloat64Array, running: PackedVector3Array) -> int:
 	var best := -1
 	var best_score := INF
+	var along := PackedInt32Array()
+
+	# A search of the whole route each: once a runner, not once a runner for every trap.
+	for at in running:
+		along.append(stage.along_route(at))
 
 	for place in range(ready.size()):
 		var index := ready[place]
@@ -65,12 +70,14 @@ func _nearest_trap(ready: PackedInt32Array, arrives: PackedFloat64Array, running
 		var zone := stage.trap_zone(index)
 		var ahead := stage.zone_progress(index)
 
-		for at in running:
+		for runner in range(running.size()):
+			var at := running[runner]
+
 			# Ahead of a runner or around them, never wholly behind: a trap the runners have
 			# passed is not one to walk back to. A course with a route is measured along it (it
 			# may bend); one without runs along -Z.
 			if ahead >= 0:
-				if ahead < stage.along_route(at):
+				if ahead < along[runner]:
 					continue
 			elif zone.position.z > at.z + 0.5:
 				continue
@@ -153,14 +160,12 @@ func _bot_land_on(player: DrPlayer, command: GSFpsCommand, target: Vector3) -> v
 ## the open. A tour revisits its own corridors, so without it a late activator walks from the start.
 func _walkway_shortcut(player: DrPlayer, points: Array, here: int, stop: int) -> int:
 	var at := player.controller.state.position
-	var best := here
-	var best_left := absi(stop - here)
 
-	for i in range(points.size()):
-		var left := absi(stop - i)
-
-		# Forward only: a walk back along the tour meets drops and corners the rays do not.
-		if left >= best_left or i == here or i > stop:
+	# From the stop back, so the first open point is the best one and the rest cost no rays. Forward only: a walk
+	# back along the tour meets drops and corners the rays do not. And only a long skip is worth the risk of a
+	# corner the ray cannot see; a few points are walked.
+	for i in range(mini(stop, points.size() - 1), maxi(stop - absi(stop - here) + WALKWAY_SKIP_MIN, 0) - 1, -1):
+		if i == here:
 			continue
 
 		var point: Vector3 = (points[i] as Dictionary)["at"]
@@ -173,14 +178,9 @@ func _walkway_shortcut(player: DrPlayer, points: Array, here: int, stop: int) ->
 		var onward: Vector3 = (points[clampi(i + signi(stop - i), 0, points.size() - 1)] as Dictionary)["at"]
 
 		if _walkway_clear(at, point) and _walkway_clear(at, onward) and _walkway_floored(at, onward):
-			best = i
-			best_left = left
+			return i
 
-	# Only a long skip is worth the risk of a corner the ray cannot see; a few points are walked.
-	if best_left > absi(stop - here) - WALKWAY_SKIP_MIN:
-		return here
-
-	return best
+	return here
 
 
 ## Whether there is floor under the whole of the straight line between two points.
@@ -228,14 +228,7 @@ func _bot_walk_distance(player: DrPlayer, index: int) -> float:
 
 	var step := 1 if here < stop else -1
 	var first: Vector3 = (points[here + step] as Dictionary)["at"]
-	var total := Vector2(first.x - at.x, first.z - at.z).length()
-
-	for i in range(here + step, stop, step):
-		var from: Vector3 = (points[i] as Dictionary)["at"]
-		var to: Vector3 = (points[i + step] as Dictionary)["at"]
-		total += Vector2(to.x - from.x, to.z - from.z).length()
-
-	return total
+	return Vector2(first.x - at.x, first.z - at.z).length() + stage.walkway_between(points, here + step, stop)
 
 
 func _nearest_enemy(player: DrPlayer) -> DrPlayer:
