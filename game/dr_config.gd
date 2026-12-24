@@ -254,6 +254,9 @@ extends GSConfig
 ## Whether the numbers and the unlocks are reported to the backbone. Needs a credential.
 @export var report_progress: bool = false
 
+## The server's movement ticks go through gs-player-controller's roster walk, in gs-sim; off is each controller's own tick.
+@export var native_walk: bool = false
+
 
 ## `@export_group` -> the cfg file it lives in: `cfg/game/mg-deathrun/config_<file>/game.yml`.
 const CFG_FILES := {

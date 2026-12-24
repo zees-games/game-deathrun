@@ -24,6 +24,12 @@ const DrAvatars := preload("dr_avatars.gd")
 ## not looking at.
 const EYE_HEIGHT := 1.6
 
+const ROSTER_WALK := "res://addons/gs_player_controller/fp/nodes/gs_fps_roster_walk.gd"
+
+## gs-player-controller's roster walk (its API 79), one for all players, while `native_walk` is on. Null on an older addon.
+static var walk: RefCounted = null
+static var _walk_looked := false
+
 @export var player_id: StringName = &"local"
 @export var display_name: String = "Player"
 
@@ -310,24 +316,37 @@ func simulate(tick: int, delta: float) -> void:
 
 		controller.apply_command(sampled)
 
-	step_controller(tick, delta)
+	step_controller(tick, delta, true)
 
 
 ## The motor's tick at the weapon's ADS pace while the rig says it is aimed. The server, offline and a predicting client all come through here
 ## and read the same rig rule, so the prediction agrees. The top speed is scaled for the one tick and put back (the tunables are shared).
-func step_controller(tick: int, delta: float) -> void:
+## [param served]: the server's own tick, which may go through [member walk]. A client's replay never does.
+func step_controller(tick: int, delta: float, served: bool = false) -> void:
 	var rig := _rig()
 	var tunables := controller.tunables
 	var scale := rig.ads_move_scale() if rig != null else 1.0
 
 	if tunables == null or scale >= 1.0:
-		controller.simulate_tick(tick, delta)
+		_tick_controller(tick, delta, served)
 		return
 
 	var kept := tunables.max_speed
 	tunables.max_speed = kept * clampf(scale, 0.05, 1.0)
-	controller.simulate_tick(tick, delta)
+	_tick_controller(tick, delta, served)
 	tunables.max_speed = kept
+
+
+func _tick_controller(tick: int, delta: float, served: bool) -> void:
+	var walking := served and config != null and config.native_walk
+	if walking and not _walk_looked:
+		_walk_looked = true
+		if ResourceLoader.exists(ROSTER_WALK):
+			walk = (load(ROSTER_WALK) as GDScript).new()
+	if walk == null or not walking:
+		controller.simulate_tick(tick, delta)
+		return
+	var _walked: bool = walk.call(&"tick", controller, tick, delta)  # perf-lint: allow dynamic_call an addon script older pins lack
 
 
 ## Before the motor: the course where it is on this tick.
