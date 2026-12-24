@@ -209,7 +209,7 @@ var progress: DrProgress = null
 var start_map_id: StringName = asked_start_map()
 
 ## What the start menu's player set by hand, over what a map asks for.
-var start_changes: Dictionary = asked_changes()
+var start_changes: Dictionary[String, bool] = asked_changes()
 
 ## The course the next round plays, set by the players' vote ([code]game/dr_vote.gd[/code]) or
 ## an operator, and used once. Empty lets the rotation choose.
@@ -280,6 +280,22 @@ static func asked_start_map() -> StringName:
 
 
 ## The options the player changed in the start menu (a set of cvar names): a map's own value gives way to these.
-static func asked_changes() -> Dictionary:
+static func asked_changes() -> Dictionary[String, bool]:
 	var path := "res://addons/gs_game/runtime/gs_game_start_options.gd"
-	return load(path).changed() if ResourceLoader.exists(path) else {}
+	var out: Dictionary[String, bool]
+	if ResourceLoader.exists(path):
+		out.assign(load(path).changed_keys())
+	return out
+
+
+## True while the start menu's choice waits to be laid out and can be.
+func _start_map_ready() -> bool:
+	return start_map_id != &"" and catalogue != null and catalogue.holds(start_map_id)
+
+
+## What the start menu asked for becomes the next course as soon as this session has it; a vote since then outranks it.
+func _take_start_map() -> void:
+	if next_course_id == &"" and _start_map_ready():
+		next_course_id = start_map_id
+	if next_course_id != &"":
+		start_map_id = &""

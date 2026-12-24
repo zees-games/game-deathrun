@@ -774,11 +774,6 @@ static func _names(of: Array[DrPlayer]) -> PackedStringArray:
 	return out
 
 
-## True while the start menu's choice waits to be laid out and can be.
-func _start_map_ready() -> bool:
-	return start_map_id != &"" and catalogue != null and catalogue.playable_courses(config.course_ids).has(start_map_id)
-
-
 ## The next course, built.
 func _lay_out_course() -> void:
 	if catalogue == null:
@@ -786,16 +781,11 @@ func _lay_out_course() -> void:
 
 	var doc: Dictionary = {}
 
-	# What the start menu asked for, as soon as this session has it; a vote since then outranks it.
-	if next_course_id == &"" and _start_map_ready():
-		next_course_id = start_map_id
-
-	if next_course_id != &"":
-		start_map_id = &""
+	_take_start_map()
 
 	# What the players voted for, once, if it is still a course this server plays (a
 	# dr_reload between the vote and the round can take it away). The rotation otherwise.
-	if next_course_id != &"" and catalogue.playable_courses(config.course_ids).has(next_course_id):
+	if next_course_id != &"" and catalogue.holds(next_course_id):
 		doc = catalogue.courses[next_course_id]
 
 	next_course_id = &""
