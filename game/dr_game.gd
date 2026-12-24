@@ -625,7 +625,7 @@ func start() -> void:
 	# this server plays (a delivered server's courses arrive after the world opened).
 	var id := StringName(str(course_doc.get("id", "")))
 
-	if not course_doc.is_empty() and catalogue != null \
+	if not _start_map_ready() and not course_doc.is_empty() and catalogue != null \
 			and catalogue.playable_courses(config.course_ids).has(id):
 		var _rebuilt := build_stage(course_doc)
 		_place_everybody()
@@ -774,12 +774,24 @@ static func _names(of: Array[DrPlayer]) -> PackedStringArray:
 	return out
 
 
+## True while the start menu's choice waits to be laid out and can be.
+func _start_map_ready() -> bool:
+	return start_map_id != &"" and catalogue != null and catalogue.playable_courses(config.course_ids).has(start_map_id)
+
+
 ## The next course, built.
 func _lay_out_course() -> void:
 	if catalogue == null:
 		return
 
 	var doc: Dictionary = {}
+
+	# What the start menu asked for, as soon as this session has it; a vote since then outranks it.
+	if next_course_id == &"" and _start_map_ready():
+		next_course_id = start_map_id
+
+	if next_course_id != &"":
+		start_map_id = &""
 
 	# What the players voted for, once, if it is still a course this server plays (a
 	# dr_reload between the vote and the round can take it away). The rotation otherwise.
@@ -1018,7 +1030,7 @@ func _advance_phase(delta: float) -> void:
 
 ## The round's own clock: the document's, under the server's ceiling.
 func round_limit() -> float:
-	var asked := float(course_doc.get("round_seconds", 0.0))
+	var asked := float(course_doc.get("round_seconds", 0.0)) if not start_changes.has("dr_round_seconds") else 0.0
 	return minf(asked, config.round_seconds) if asked > 0.0 else config.round_seconds
 
 

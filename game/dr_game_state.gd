@@ -205,6 +205,12 @@ var spectate: DrSpectate = null
 var spectate_rules: GSSpectatorRules = GSSpectatorRules.new()
 var progress: DrProgress = null
 
+## The course the start menu asked for, kept until it can be laid out (its pack may still be arriving).
+var start_map_id: StringName = asked_start_map()
+
+## What the start menu's player set by hand, over what a map asks for.
+var start_changes: Dictionary = asked_changes()
+
 ## The course the next round plays, set by the players' vote ([code]game/dr_vote.gd[/code]) or
 ## an operator, and used once. Empty lets the rotation choose.
 var next_course_id: StringName = &""
@@ -264,3 +270,16 @@ static func _walk_over_drops() -> GSWeaponDropRules:
 	var rules := GSWeaponDropRules.new()
 	rules.auto_pickup = true
 	return rules
+
+
+## The course this session was asked to open on (the start menu, a "Play map" link), or empty. By path:
+## a GameSpice Game without the reader asks for none.
+static func asked_start_map() -> StringName:
+	var path := "res://addons/gs_game/runtime/gs_game_start_options.gd"
+	return load(path).start_map() if ResourceLoader.exists(path) else &""
+
+
+## The options the player changed in the start menu (a set of cvar names): a map's own value gives way to these.
+static func asked_changes() -> Dictionary:
+	var path := "res://addons/gs_game/runtime/gs_game_start_options.gd"
+	return load(path).changed() if ResourceLoader.exists(path) else {}

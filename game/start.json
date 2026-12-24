@@ -5,5 +5,20 @@
 	"bots": 3,
 	"server_scene": "res://scenes/dr_server.tscn",
 	"module": "res://game/dr_module.gd",
-	"max_players": 24
+	"max_players": 24,
+	"maps": [
+		{"id": "dr_practice", "name": "Practice Run", "detail": "Five traps, one of each shape, before the real courses."}
+	],
+	"options": [
+		{"key": "bot_difficulty", "label": "Bot difficulty", "type": "choice", "default": "medium", "choices": [{"value": "easy", "label": "Easy"}, {"value": "medium", "label": "Medium"}, {"value": "hard", "label": "Hard"}, {"value": "nightmare", "label": "Nightmare"}]},
+		{"key": "dr_round_seconds", "label": "Round length (seconds)", "type": "int", "default": 300, "min": 5, "max": 1800, "step": 5},
+		{"key": "dr_warmup_seconds", "label": "Warmup (seconds)", "type": "int", "default": 8, "min": 0, "max": 300, "step": 1},
+		{"key": "dr_winner_points", "label": "Points for a win", "type": "int", "default": 10, "min": 0, "max": 100, "step": 1},
+		{"key": "dr_players_per_activator", "label": "Players per activator", "type": "float", "default": 8, "min": 2, "max": 64, "step": 1},
+		{"key": "dr_max_activators", "label": "Most activators", "type": "int", "default": 6, "min": 0, "max": 8, "step": 1},
+		{"key": "dr_timeout_winner", "label": "When time runs out", "type": "choice", "default": "2", "choices": [{"value": "0", "label": "Draw"}, {"value": "1", "label": "Runners win"}, {"value": "2", "label": "Activators win"}]},
+		{"key": "dr_player_health", "label": "Player health", "type": "int", "default": 100, "min": 1, "max": 400, "step": 1},
+		{"key": "dr_friendly_fire", "label": "Friendly fire", "type": "bool", "default": false},
+		{"key": "dr_auto_bunny_hop", "label": "Auto bunny hop", "type": "bool", "default": false}
+	]
 }
