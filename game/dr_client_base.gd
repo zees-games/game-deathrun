@@ -305,6 +305,10 @@ func _present_effects(delta: float) -> void:
 # Watching, once out
 
 
+## Everybody's figure of one frame, posed in one native call at the end of [method present_frame].
+static var _figures := GSHumanoidFigureBatch.new()
+
+
 ## Everything a frame draws that a tick does not: the netcode's interpolation, every player's body,
 ## then every beacon; returns how many bodies are shown. Static so the net suite drives this, not a copy.
 ## [param first_person] hides own body; [param alpha] is the fraction through the tick, -1 for the engine's.
@@ -354,7 +358,7 @@ static func present_frame(
 
 		# And whoever a spectator is looking out of: a camera inside somebody's head draws the
 		# inside of their head.
-		if body.present_body((mine and first_person) or body == watched or unseen, at, colour):
+		if body.present_body((mine and first_person) or body == watched or unseen, at, colour, _figures):
 			shown += 1
 
 		# Every player's beacon, this client's own included — somebody who has been beaconed
@@ -362,6 +366,7 @@ static func present_frame(
 		# placed where this frame draws them rather than where the last one did.
 		var _pinged := body.present_beacon(delta, at, mine)
 
+	var _posed := _figures.flush()
 	return shown
 
 

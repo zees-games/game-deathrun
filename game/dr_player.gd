@@ -508,10 +508,14 @@ func present_beacon(delta: float, at: Vector3, local_view: bool) -> bool:
 	return beacon_marker.advance(delta)
 
 
+## What the figure is told of its movement, kept so a frame builds no dictionary.
+var _motion: Dictionary = {}  # perf-lint: allow untyped_array the native figure takes it untyped
+
+
 ## Draws this player's body for one frame at [param at]. Client side. Returns whether shown.
 ##
 ## Shown for everybody but the one the camera belongs to in first person, and anybody dead.
-func present_body(own_view: bool, at: Vector3, team_colour: Color) -> bool:
+func present_body(own_view: bool, at: Vector3, team_colour: Color, batch: GSHumanoidFigureBatch = null) -> bool:
 	var shown := not own_view and is_alive()
 
 	if figure == null:
@@ -536,14 +540,13 @@ func present_body(own_view: bool, at: Vector3, team_colour: Color) -> bool:
 
 	if shown and controller != null:
 		var velocity := controller.state.velocity
-		figure.set_motion({
-			"on_floor": controller.state.mode == GSFpsState.Mode.GROUND,
-			"vertical": velocity.y,
-			"crouched": controller.state.crouch_fraction > 0.5,
-			# The view's pitch: the upper body, the arms and the gun follow it.
-			"aim": deg_to_rad(controller.state.pitch),
-		})
-		figure.pose(at, deg_to_rad(controller.state.yaw), Vector2(velocity.x, velocity.z).length())
+		_motion["on_floor"] = controller.state.mode == GSFpsState.Mode.GROUND
+		_motion["vertical"] = velocity.y
+		_motion["crouched"] = controller.state.crouch_fraction > 0.5
+		# The view's pitch: the upper body, the arms and the gun follow it.
+		_motion["aim"] = deg_to_rad(controller.state.pitch)
+		figure.set_motion(_motion)
+		figure.pose(at, deg_to_rad(controller.state.yaw), Vector2(velocity.x, velocity.z).length(), batch)
 
 	return shown
 
