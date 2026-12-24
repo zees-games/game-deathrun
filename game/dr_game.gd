@@ -775,6 +775,7 @@ static func _names(of: Array[DrPlayer]) -> PackedStringArray:
 
 
 ## The next course, built.
+# hot-script: runs when a map is laid out, not per tick
 func _lay_out_course() -> void:
 	if catalogue == null:
 		return
