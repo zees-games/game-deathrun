@@ -54,7 +54,7 @@ func _ready() -> void:
 ## A map pack finished downloading: it joins the rotation, and is laid out if there was nothing to play.
 func _maps_arrived() -> void:
 	var _rotation := load_rotation()
-	if map_doc.is_empty():
+	if course_doc.is_empty():
 		_lay_out_course()
 
 
