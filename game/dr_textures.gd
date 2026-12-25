@@ -208,7 +208,7 @@ static func surface(role: Role, moving: bool = false) -> StandardMaterial3D:
 	# Nearest, which is a decision rather than a default: a prototype grid is meant to be
 	# read as discrete squares at distance, and filtering blurs the lines out at exactly
 	# the range a player is judging a jump from.
-	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
+	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS_ANISOTROPIC
 
 	_materials[key] = material
 	return material
@@ -267,7 +267,7 @@ static func _skin_surface(role: Role) -> StandardMaterial3D:
 	var scale := 1.0 / SKIN_TILE_METRES
 	material.uv1_scale = Vector3(scale, scale, scale)
 	material.roughness = 0.9
-	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	_materials[key] = material
 	return material
 
