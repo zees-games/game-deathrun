@@ -125,3 +125,19 @@ static func touch_layout() -> GSGameTouchLayout:
 
 ## Where the dead lie: gs-player-char's ragdolls under the game's (the server's) rules.
 var ragdolls: GSPlayerRagdolls = null
+
+
+# hot-script: runs once when a menu or focus change takes the input, never per tick
+## A menu, chat or another window eats the button's release, so what is held is let go here or it stays down (fire behind the menu).
+func _release_held() -> void:
+	_firing = false
+	_alt = false
+	_reloading = false
+	_use = false
+	_aiming = false
+
+
+# hot-script: runs once when a menu or focus change takes the input, never per tick
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		_release_held()

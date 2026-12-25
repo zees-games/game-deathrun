@@ -184,6 +184,21 @@ func _hold_for(game: DrGame, player: DrPlayer, move: Vector2, yaw: float, ticks:
 		await _step(game, 1)
 
 
+## A menu or another window eats the release: fire and reload must not stay down.
+func _test_held_release(client: Node) -> void:
+	var let_go := true
+	for way in 2:
+		client.set(&"_firing", true)
+		client.set(&"_reloading", true)
+		if way == 0:
+			client.call(&"_suspend_input", true)
+			client.call(&"_suspend_input", false)
+		else:
+			client.notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
+		let_go = let_go and not bool(client.get("_firing")) and not bool(client.get("_reloading"))
+	_check(let_go, "a held fire and reload are let go when a menu or another window takes the input")
+
+
 ## A real offline client, booted: its settings are built and read by its sampler and its
 ## camera, and Escape opens the screen.
 func _test_the_client_settings() -> void:
@@ -205,18 +220,7 @@ func _test_the_client_settings() -> void:
 	_check(covered and platform.is_shown() and not platform.is_input_blocked() and platform.console != null,
 		"the loading cover is up at the start and lifts once the player is in, with the console built",
 		str(platform.describe()) if platform != null else "no platform")
-	# A menu or another window eats the release: fire and reload must not stay down.
-	var let_go := true
-	for way in 2:
-		client.set(&"_firing", true)
-		client.set(&"_reloading", true)
-		if way == 0:
-			client.call(&"_suspend_input", true)
-			client.call(&"_suspend_input", false)
-		else:
-			client.notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
-		let_go = let_go and not bool(client.get("_firing")) and not bool(client.get("_reloading"))
-	_check(let_go, "a held fire and reload are let go when a menu or another window takes the input")
+	_test_held_release(client)
 	# The weapon views are warmed once under the cover; headless the warm draws nothing, so it
 	# never starts and holds nothing (ZeeWeaponViewWarm.wanted), and each model is built once.
 	var rifle := ZeeWeaponArtTable.get_art(ZeeWeaponIds.RIFLE)

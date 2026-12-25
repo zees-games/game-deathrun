@@ -964,22 +964,6 @@ func _suspend_input(suspended: bool) -> void:
 		player.sampler.suspended = suspended
 
 
-# hot-script: runs once when a menu or focus change takes the input, never per tick
-## A menu, chat or another window eats the button's release, so what is held is let go here or it stays down (fire behind the menu).
-func _release_held() -> void:
-	_firing = false
-	_alt = false
-	_reloading = false
-	_use = false
-	_aiming = false
-
-
-# hot-script: runs once when a menu or focus change takes the input, never per tick
-func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
-		_release_held()
-
-
 ## Whether the sights may come up: first person, the pointer ours, alive, not watching and not under the cover.
 func _aim_allowed() -> bool:
 	return _pointer_ours() and not third_person and not is_spectating() and not _covered() \
