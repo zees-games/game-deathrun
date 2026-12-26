@@ -1,5 +1,6 @@
 extends GSGameAudio
 
+const DrPlayer := preload("dr_player.gd")
 const DrAmbience := preload("dr_ambience.gd")
 const DrPaths := preload("dr_paths.gd")
 
@@ -300,6 +301,8 @@ func setup() -> GSResult:
 		return ready_now
 
 	setup_footsteps()
+	steps.default_gear = &"light"
+	steps.gear_of = _gear_of
 	setup_beds(&"amb_industrial")
 	setup_moods(DrAmbience.DEFAULT_MOOD, DrAmbience.make_rules())
 	ambient.prefix_moods = DrAmbience.PREFIX_MOODS
@@ -324,6 +327,12 @@ func on_course(id: StringName, doc: Dictionary) -> void:
 	if has_moods():
 		ambient.on_map(id, doc)
 	on_map(StringName(str(doc.get("ambience", row[0]))), StringName(str(doc.get("surface", row[1]))))
+
+
+# Asked only as a step plays: what that player has in hand.
+func _gear_of(body: Node3D) -> StringName:  # hot-script: asked once per audible step
+	var who := body as DrPlayer
+	return GSAudioStock.gear_of_weapon(who.held_id()) if who != null else &""
 
 
 ## Everybody on the course steps, once a frame: the players this client knows, bots included.
