@@ -337,8 +337,7 @@ func _adopt(candidate: DrPlayer) -> void:  # hot-script: wiring once per adopted
 		return
 
 	player = candidate
-	if audio != null and audio.steps != null:
-		audio.steps.local_body = player
+	if audio != null and audio.steps != null: audio.steps.local_body = player
 	if gate != null:
 		gate.freeze(player)
 	_build_camera()
