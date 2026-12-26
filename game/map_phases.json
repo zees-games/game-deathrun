@@ -1,0 +1,26 @@
+{
+	"default": "alpha",
+	"maps": {
+		"dr_aztecan": "alpha",
+		"dr_death": "alpha",
+		"dr_eazy": "alpha",
+		"dr_family_guy": "alpha",
+		"dr_fogtown": "alpha",
+		"dr_foundry": "alpha",
+		"dr_handicap": "alpha",
+		"dr_helix": "alpha",
+		"dr_horror": "alpha",
+		"dr_ice_works": "alpha",
+		"dr_iceworld": "alpha",
+		"dr_internet": "alpha",
+		"dr_internet_2": "alpha",
+		"dr_oreo": "alpha",
+		"dr_parking_garage": "alpha",
+		"dr_practice": "beta",
+		"dr_quarry": "alpha",
+		"dr_ramesses": "alpha",
+		"dr_sections": "alpha",
+		"dr_southpark": "alpha",
+		"dr_temple": "alpha"
+	}
+}
