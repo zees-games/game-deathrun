@@ -4,6 +4,7 @@ extends "dr_module_base.gd"
 
 ## The drawn ballot's notice topic. The client shell draws one menu per topic.
 const COURSE_BALLOT_TOPIC := &"map_ballot"
+const DrSimHost := preload("dr_sim_host.gd")
 
 
 ## A number as an operator would type it: `34`, not `34.000000`.

@@ -1,7 +1,6 @@
 extends "dr_module_vote.gd"
 
 
-const DrSimHost := preload("dr_sim_host.gd")
 const DrSpawnEdit := preload("dr_spawn_edit.gd")
 const DrAvatars := preload("dr_avatars.gd")
 const DrMapConfig := preload("dr_map_config.gd")
@@ -483,8 +482,7 @@ func _bind_config(world: DrGame) -> GSResult:
 		return GSResult.success(null)
 	workbench = GSGameWorkbench.new()
 	workbench.name = "Workbench"
-	if DrSimHost.is_server_child():
-		DrSimHost.configure_child_workbench(workbench)
+	DrSimHost.configure_child_workbench(workbench)
 	workbench.lazy_panel = true
 	workbench.dedicated = DisplayServer.get_name() == "headless"
 	workbench.listen_host_fn = func() -> bool: return DisplayServer.get_name() != "headless"

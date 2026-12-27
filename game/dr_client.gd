@@ -21,9 +21,7 @@ extends "dr_client_world.gd"
 
 
 func _ready() -> void:
-	# First, before anything can be drawn: the course and the player arrive after this node is
-	# in the tree. The platform puts the loading cover up, held until the player exists and the
-	# camera is current, and finds the link.
+	# First, before anything can be drawn: the loading cover goes up before the course and player arrive.
 	# Solo's server tick runs in a second process; this client then joins it like any server.
 	var host := DrSimHost.new()
 	if await host.run_client(self, host.server_args(offline_bots, config_file)):
@@ -36,12 +34,9 @@ func _ready() -> void:
 	platform.scoreboard_action = DrBindings.SCOREBOARD
 	add_child(platform)
 	gate = platform.gate
-
 	# The art is this game's copy: `ZeeWeaponArtTable` names `res://assets/…`, which a delivered pack lacks.
 	ZeeModelCache.set_asset_root(DrPaths.art_root())
-
 	var config := DrConfig.new()
-
 	# The family's config chain on the client too, or a flag would work on a server and not offline.
 	var binder := DrConfig.make_binder(config, config_file)
 	var loaded := binder.load_layers()
