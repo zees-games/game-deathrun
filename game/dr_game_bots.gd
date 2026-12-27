@@ -158,8 +158,12 @@ func _bot_land_on(player: DrPlayer, command: GSFpsCommand, target: Vector3) -> v
 
 ## The walkway point already reached at round start: the nearest to [param stop] that is close and in
 ## the open. A tour revisits its own corridors, so without it a late activator walks from the start.
+# native-twin: GSSimDeathrunWalk.shortcut
 func _walkway_shortcut(player: DrPlayer, points: Array, here: int, stop: int) -> int:
 	var at := player.controller.state.position
+
+	if _bot_native().walks():
+		return _bot_native().shortcut(stage, at, here, stop, _world_mask(), _world_space())
 
 	# From the stop back, so the first open point is the best one and the rest cost no rays. Forward only: a walk
 	# back along the tour meets drops and corners the rays do not. And only a long skip is worth the risk of a
@@ -181,6 +185,35 @@ func _walkway_shortcut(player: DrPlayer, points: Array, here: int, stop: int) ->
 			return i
 
 	return here
+
+
+## The seconds in which [param player] would be at the button of each of [param traps], walking at run speed; all
+## zero for nobody.
+# native-twin: GSSimDeathrunWalk.arrivals
+func _bot_arrivals(player: DrPlayer, traps: PackedInt32Array) -> PackedFloat64Array:
+	var speed := maxf(config.run_speed, 0.1)
+
+	if player != null and _bot_native().walks():
+		return _bot_native().arrivals(stage, player.controller.state.position,
+				int(_bot_walk.get(player.player_id, -1)), traps, speed, _world_mask(), _world_space())
+
+	var arrives := PackedFloat64Array()
+
+	for index in traps:
+		arrives.append(_bot_walk_distance(player, index) / speed if player != null else 0.0)
+
+	return arrives
+
+
+# native-twin: GSSimDeathrunWalk.arrivals
+func _world_mask() -> int:
+	return physics.layer_mask(&"world") if physics != null else 1
+
+
+# native-twin: GSSimDeathrunWalk.arrivals
+func _world_space() -> PhysicsDirectSpaceState3D:
+	var world := get_world_3d() # perf-lint: allow singleton_lookup once a trap re-pick, for the native rays
+	return world.direct_space_state if world != null else null # perf-lint: allow singleton_lookup as above
 
 
 ## Whether there is floor under the whole of the straight line between two points.

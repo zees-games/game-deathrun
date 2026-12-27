@@ -4,6 +4,7 @@ const DrCatalogue := preload("../game/dr_catalogue.gd")
 const DrConfig := preload("../game/dr_config.gd")
 const DrCourse := preload("../game/dr_course.gd")
 const DrGame := preload("../game/dr_game.gd")
+const DrPlayer := preload("../game/dr_player.gd")
 
 ## What a course does to a player (traps, kill boxes, wind, carriers, pads, finish, route) is asked of gs-sim's
 ## `GSSimTraps` and `GSSimZones` when the library is there, and must be the script's own answer: seeded points on every
@@ -11,8 +12,8 @@ const DrGame := preload("../game/dr_game.gd")
 
 # With no library the native half is skipped; GS_SIM_REQUIRE_NATIVE=1 (CI) fails instead.
 
-const SECTIONS := 4
-const CHECKS := 14
+const SECTIONS := 5
+const CHECKS := 15
 const TICK_RATE := 64
 const SEED := 9127
 const BODIES := 24
@@ -64,6 +65,10 @@ func _run() -> void:
 	_entered += 1
 	for bots: int in [2, 16]:
 		await _live_section(catalogue.courses[LIVE_COURSE], bots)
+	_finished += 1
+
+	_entered += 1
+	await _walks_section(catalogue)
 	_finished += 1
 
 	DrCourse.course_verify = false
@@ -197,6 +202,50 @@ func _live_section(doc: Dictionary, bots: int) -> void:
 	_check(_presses > 0, "%d stand-ins: a trap was pressed" % bots)
 	_check(DrCourse.course_checked > 0 and DrCourse.course_differ == 0, "%d stand-ins: every answer is the script's" % bots,
 		"%d of %d differ" % [DrCourse.course_differ, DrCourse.course_checked])
+
+
+## A stand-in activator's arrival at every trap's button, `GSSimDeathrunWalk`'s against the script's.
+func _walks_section(catalogue: DrCatalogue) -> void:
+	print("activators' walks on all courses, native against script")
+
+	if not GSSim.has(&"deathrun_walk"):
+		print("  these natives have no GSSimDeathrunWalk (LEVEL 144): the script walks")
+		_check(true, "the script walks without it")
+		return
+
+	var rng := RandomNumberGenerator.new()
+	rng.seed = SEED
+	var asked := 0
+	var differ := 0
+
+	for id: StringName in catalogue.courses:
+		var game := await _fresh(catalogue.courses[id])
+		var player: DrPlayer = game.add_player(&"walker", "Walker")
+		var spots := _spots(game.stage)
+		var table := game._bot_native()
+		var traps := PackedInt32Array(range(game.stage.trap_count()))
+		var points := game.stage.walkway()
+
+		for _batch in range(BATCHES):
+			var spot := spots[rng.randi_range(0, spots.size() - 1)]
+			var at := spot.get_center()
+
+			if not points.is_empty() and rng.randf() < 0.7:
+				at = points[rng.randi_range(0, points.size() - 1)]["at"]
+
+			player.controller.state.position = at + Vector3(rng.randf_range(-3.0, 3.0), 0.0, rng.randf_range(-3.0, 3.0))
+			game._bot_walk[player.player_id] = rng.randi_range(-1, points.size() - 1)
+			table.native_bots = true
+			var native := game._bot_arrivals(player, traps)
+			table.native_bots = false
+			var script := game._bot_arrivals(player, traps)
+			table.native_bots = true
+
+			for i in range(traps.size()):
+				asked += 1
+				differ += int(absf(native[i] - script[i]) > 0.001)
+
+	_check(asked > 0 and differ == 0, "every walk is the script's", "%d of %d differ" % [differ, asked])
 
 
 ## Starts or stops gs-sim's count of its own calls, and hands back what it counted since the last time.

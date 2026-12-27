@@ -1911,7 +1911,6 @@ func _bot_target_trap(player: DrPlayer = null) -> int:
 			return int(held[0])
 
 	var ready := PackedInt32Array()
-	var arrives := PackedFloat64Array()
 	var running := PackedVector3Array()
 
 	for runner in players_on(RUNNERS):
@@ -1921,11 +1920,12 @@ func _bot_target_trap(player: DrPlayer = null) -> int:
 	for index in range(stage.trap_count() if not running.is_empty() else 0):
 		if stage.trap_ready(index, _tick) and stage.route_touches_trap(index):
 			ready.append(index)
-			arrives.append(_bot_walk_distance(player, index) / maxf(config.run_speed, 0.1) if player != null else 0.0)
 
 	# Nobody to catch or nothing to press: cheap to ask again next tick, so not held.
 	if ready.is_empty():
 		return -1
+
+	var arrives := _bot_arrivals(player, ready)
 
 	var best := _bot_native().choose_trap(stage, ready, arrives, running, config.run_speed)
 
