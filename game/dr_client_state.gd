@@ -2,6 +2,7 @@ extends "dr_client_flashlight.gd"
 
 ## The client's constants, settings and plain state, and its touch layout: what its parts share. No `class_name`; [code]dr_client.gd[/code] extends this.
 
+const DrSimHost := preload("dr_sim_host.gd")
 const DrSpawnEdit := preload("dr_spawn_edit.gd")
 const DrBindings := preload("dr_bindings.gd")
 const DrTouch := preload("dr_touch.gd")
@@ -49,6 +50,8 @@ var gate: GSLoadGate = null
 ## gs-game's client platform: the cover, settings and menu, console, HUD theme, Tab, M, the
 ## pointer and the input block. See [GSGameClient].
 var platform: GSGameClient = null
+## The solo server process, null when this client is its own authority or on a server.
+var _sim_host: DrSimHost = null
 var chat: GSGameChatClient = null
 
 ## The player's own settings and the screen Escape opens. See [DrSettings].
