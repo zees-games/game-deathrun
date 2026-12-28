@@ -369,9 +369,9 @@ func _adopt(candidate: DrPlayer) -> void:  # hot-script: wiring once per adopted
 func _build_killcam() -> void:
 	killcam = DrKillcam.new()
 	killcam.name = "RoundKillcam"
-	killcam.players_fn = func() -> Array: return game.players.values() if game != null else []
+	killcam.players_fn = func() -> Dictionary: return game.players if game != null else {}
 	killcam.player_for_fn = func(key: StringName) -> Variant: return game.players.get(key) if game != null else null
-	killcam.feet_fn = func(p: DrPlayer) -> Vector3: return drawn_position(p, _is_remote(p))
+	killcam.own_fn = func() -> Variant: return player if net != null and net.is_running() else null
 	killcam.colour_fn = func(p: DrPlayer) -> Color: return game.side_colour(game.team_of(p.player_id))
 	killcam.seconds_fn = func() -> float: return _killcam_sec if _killcam_sec >= 0.0 else game.config.killcam_seconds
 	killcam.hide_while_playing = [hud, chat]
