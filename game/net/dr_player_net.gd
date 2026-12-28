@@ -2,6 +2,10 @@ extends GSNetBehaviour
 
 const DrNetCommand := preload("dr_net_command.gd")
 const DrPlayer := preload("../dr_player.gd")
+const DrSeatWire := preload("dr_seat_wire.gd")
+
+## Hooks whose work moved into gs-sim: declaring one no longer changes anything, so it is said once.
+const MOVED: Array[StringName] = [&"_adopt", &"_forget_the_path", &"_apply_weapons"]
 
 ## What a networked player replicates: the movement state, their health, and where they are
 ## in the round.
@@ -93,7 +97,7 @@ var net_beacon: bool = false
 var net_flashlight: bool = false
 
 ## `DrPlayer.warps`, four bits of it: how many times the server has put this player
-## somewhere rather than moved them there. See [method _forget_the_path].
+## somewhere rather than moved them there. A change makes the interpolator forget the path it was on.
 var net_warp: int = 0
 
 ## The last [member net_warp] this mirror acted on.
@@ -126,6 +130,8 @@ var last_state_tick: int = -1
 
 
 func _register_net_vars() -> void:
+	GSNativeHooks.moved(self, GSNativeHooks.stock(self, "dr_player_net.gd"), MOVED, "player snapshots", "pull, _net_state_applied or _net_interpolated")
+
 	for spec in GSFpsNetSync.state_specs():
 		var declaration := replicate(spec["property"], GSNetVar.Type[spec["type"]])
 
@@ -226,144 +232,23 @@ func _net_simulate(tick: int, delta: float) -> void:
 	pull()
 
 
-## Authority only: what the simulation left this player as.
+## What the simulation left this player as, onto the wire's columns, all in gs-sim. Ping, warps and whatever else only the server
+## decides stay as the snapshot said on a predicting client: its own copy differs (a predicted pad, a replay), and copying it
+## made the prediction disagree with every snapshot, a replay storm.
 func pull() -> void:
-	if player == null:
-		return
-
-	GSFpsNetSync.pull(player.controller.state, self)
-
-	if player.health != null:
-		net_health = player.health.health
-
-	net_finished = player.finished
-	net_points = clampi(player.points, 0, 65535)
-	net_at_end = player.at_end
-	net_watching = player.watching
-	net_blind = player.blinded
-	net_beacon = player.beacon
-	net_flashlight = player.flashlight
-	# Only the server's count: the client's own `warps` also ticks on a predicted pad and on replays, so copying it made the prediction disagree with every snapshot (a replay storm).
-	if identity == null or identity.is_authoritative:
-		net_ping = clampi(player.ping_ms, 0, 1023)
-		net_warp = player.warps & 0xF
-
-	# [b]After the arsenal has simulated, which on this end it has: the whole world ticks
-	# before anything is pulled.[/b] A rig that does not exist yet — which is every player
-	# for the first two thirds of a round — leaves these at zero, and zero is a carrier
-	# holding nothing, which is true.
-	if player.weapons != null:
-		ZeeWeaponNet.pull(player.weapons, self)
+	if player != null:
+		DrSeatWire.pull(self)
 
 
-## The server's answer, adopted wholesale. On the owner it is the rewind half of
-## reconciliation and the predictor replays every unacknowledged command on top.
+## The server's answer, adopted wholesale. On the owner it is the rewind half of reconciliation and the predictor replays
+## every unacknowledged command on top. A predicted entity's node is not moved: the predictor reads the node as what the
+## client is showing. A teleport is a warp the interpolator must forget.
 func _net_state_applied(tick: int) -> void:
-	if player == null:
-		return
-
-	last_state_tick = tick
-	_forget_the_path()
-	GSFpsNetSync.push(self, player.controller.state)
-	_adopt()
-
-	# NOT the node, on a predicted entity: `receive_snapshot` calls this BEFORE the
-	# predictor reconciles, and reconcile's first act is to read the node as "what the
-	# client is showing". Moving it here makes the measured error the whole replay distance,
-	# and the correction rate then reads as if every snapshot snapped. Two games in this
-	# family shipped that line.
-	#
-	if identity == null or not identity.is_predicted():
-		player.global_position = player.controller.state.position
+	if player != null:
+		DrSeatWire.applied(self, tick)
 
 
-## A teleport is not a movement, so the interpolator must not draw one.
-##
-## [b]The finish moves a runner sixty metres in one tick, and a watcher saw them fly
-## there.[/b] mg-smash-copter's finding, about its showdown. The interpolator blends between
-## the two snapshots either side of the render time, and when those are "at the finish line"
-## and "in the end arena" the blend is a body sweeping across the map for a snapshot
-## interval. Every round start is the same, since a round puts everybody back at the start
-## with the same call.
-##
-## So the server counts the times it PUT this player somewhere (`DrPlayer.place_at`), the
-## count replicates, and a mirror that sees it change drops the interpolator's track for this
-## entity before the new snapshot is added to it. A track with one sample answers with that
-## sample, so the body appears in its corner, one render delay early, rather than crossing
-## the sky to get there. Here, before the push, because this hook runs inside the snapshot
-## read and the manager adds the snapshot's values to the track just after it.
-##
-## Not on the predicted entity: nothing interpolates that, and its own camera is moved by
-## the prediction's rewind.
-func _forget_the_path() -> void:
-	if identity == null or identity.is_authoritative or identity.is_predicted():
-		_seen_warp = net_warp
-		return
-
-	if _seen_warp >= 0 and net_warp != _seen_warp and bridge != null:
-		var manager: Variant = bridge.get(&"net")
-		if manager is GSNetManager and (manager as GSNetManager).interpolator != null:
-			(manager as GSNetManager).interpolator.forget(identity.net_id)
-
-	_seen_warp = net_warp
-
-
-## Every frame on a remote player. Without this the interpolator's work sits in a property
-## nothing reads and a remote player moves in snapshot-sized steps.
+## Every frame on a remote player. Without this the interpolator's work sits in a property nothing reads.
 func _net_interpolated(_tick: int) -> void:
-	if player == null:
-		return
-
-	GSFpsNetSync.push(self, player.controller.state)
-	player.global_position = player.controller.state.position
-
-
-## The game half of a snapshot, on a mirror: what the server decided about this runner.
-func _adopt() -> void:
-	if player == null or identity == null or identity.is_authoritative:
-		return
-
-	if player.health != null:
-		player.health.health = net_health
-		player.health.alive = net_health > 0.0
-
-	player.finished = net_finished
-	player.points = net_points
-	player.ping_ms = net_ping
-	player.at_end = net_at_end
-	player.watching = net_watching
-
-	player.blinded = net_blind
-	player.beacon = net_beacon
-	player.flashlight = net_flashlight
-
-	_apply_weapons()
-
-
-## What a watcher does with somebody else's weapon state.
-##
-## [b]A counter, never an event per shot.[/b] An RPC per shot needs a reliable channel for
-## something worthless if it arrives late, costs a packet per shot per watcher, and
-## desynchronises from the state it belongs with — so a watcher can see the muzzle flash of
-## a weapon the same snapshot says has been holstered. A four-bit counter inside the
-## snapshot cannot do any of those: a watcher who missed a snapshot sees it jump by two and
-## plays one flash instead of two, which is the correct amount of wrong.
-##
-## [b]No world model is handed to `ZeeWeaponNet.apply`[/b], because the hand it would hang
-## from belongs to the figure, which is built lazily, rebuilt on a side change and absent on
-## a server. The answer is written onto the player instead — the slot, the switch and the
-## uses since the figure last looked — and `DrPlayer.present_body` hands it to the figure on
-## the frame it is drawn. The same counter also says `weapon_used`, which is the report.
-func _apply_weapons() -> void:
-	var answer := ZeeWeaponNet.apply(self, null, _seen_fire_seq)
-	_seen_fire_seq = int(answer["seq"])
-
-	player.mirrored = true
-	player.mirror_slot = net_slot
-	player.mirror_switching = net_switching
-	player.mirror_fired += int(answer["fired"])
-	if int(answer["fired"]) > 0:
-		player.mirror_fire_kind = int(answer["kind"])
-
-	if int(answer["fired"]) > 0:
-		weapon_used.emit(int(answer["fired"]), int(answer["kind"]))
+	if player != null:
+		DrSeatWire.interpolated(self)

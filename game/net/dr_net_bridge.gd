@@ -621,17 +621,9 @@ func ensure_game_ticked(tick: int) -> void:
 
 	_game_ticked_for = tick
 
-	for session_id in _behaviours:
-		var behaviour: DrPlayerNet = _behaviours[session_id]
-
-		# Only what a peer sent. A bot has no peer and is driven by the game itself, and an
-		# empty command applied over the top of that would stand it still.
-		if behaviour.player != null and behaviour.identity != null \
-				and behaviour.identity.owner_peer_id > 0:
-			behaviour.player.controller.apply_command(behaviour.last_move.duplicate_command())
-			behaviour.player.wanted_slot = behaviour.last_slot
-			behaviour.player.wants_use = behaviour.last_use
-			behaviour.player.aiming = behaviour.last_aim
+	# Only what a peer sent. A bot has no peer and is driven by the game itself, and an empty command
+	# applied over the top of that would stand it still.
+	DrSeatWire.commands(_behaviours)
 
 	game.tick_once(tick)
 
