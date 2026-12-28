@@ -20,6 +20,9 @@ extends "dr_client_world.gd"
 ## is the one that shows where your feet are against a trapdoor's edge.
 
 
+static var _who: RefCounted = GSNativeHooks.make(&"GSSimSides", "the camera fades no other player's body")
+
+
 func _ready() -> void:
 	# First, before anything can be drawn: the loading cover goes up before the course and player arrive.
 	# Solo's server tick runs in a second process; this client then joins it like any server.
@@ -827,14 +830,7 @@ func toggle_view() -> void:
 
 ## Everybody but this player, for the camera fade.
 func _other_players() -> Array:
-	var out: Array = []
-	if game == null:
-		return out
-	for id in game.players:
-		var other: Node3D = game.players[id]
-		if other != player and is_instance_valid(other):
-			out.append(other)
-	return out
+	return _who.others(game.players, player) if game != null and _who != null else []
 
 
 ## What the third-person and spectator cameras stop against: the course and the props.

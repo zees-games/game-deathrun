@@ -573,11 +573,8 @@ func side_colour(side: int) -> Color:
 
 func players_on(side: int) -> Array[DrPlayer]:
 	var out: Array[DrPlayer] = []
-
-	for id: StringName in players:
-		if int(sides.get(id, 0)) == side:
-			out.append(players[id])
-
+	if _who != null:
+		out.assign(_who.on(players, sides, side))
 	return out
 
 
@@ -595,13 +592,7 @@ func alive_on(side: int) -> int:
 		if side == ACTIVATORS and remote_activators >= 0:
 			return remote_activators
 
-	var total := 0
-
-	for player in players_on(side):
-		if player.is_alive() and not player.watching:
-			total += 1
-
-	return total
+	return _who.up_on(players, sides, side) if _who != null else 0
 
 
 func finished_count() -> int:
@@ -1392,10 +1383,11 @@ func _advance_weapons() -> void:
 
 	weapon_layer.tick()
 
-	for id: StringName in players:
-		var player: DrPlayer = players[id]
-
-		if player.weapons == null or not player.is_alive() or player.watching or not player.at_end:
+	if _who == null:
+		return
+	for player: DrPlayer in _who.armed(players, &"at_end"):
+		# A shot earlier in this same loop may have killed it.
+		if not player.is_alive():
 			continue
 
 		var outcome := player.weapons.simulate_tick(weapon_command_for(player), _tick)

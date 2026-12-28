@@ -34,6 +34,9 @@ var _bot_hands: Dictionary = {}
 var _bot_table: DrBotTable = null
 
 
+static var _who: RefCounted = GSNativeHooks.make(&"GSSimSides", "nobody is counted on a side")
+
+
 func _bot_native() -> DrBotTable:
 	if _bot_table == null:
 		_bot_table = DrBotTable.new(self, _bot_fumbles)
@@ -56,25 +59,7 @@ func _world_space() -> PhysicsDirectSpaceState3D:
 
 
 func _nearest_enemy(player: DrPlayer) -> DrPlayer:
-	var best: DrPlayer = null
-	var closest := INF
-
-	for id: StringName in players:
-		var other: DrPlayer = players[id]
-
-		if other == player or not other.is_alive() or other.watching or not other.at_end:
-			continue
-
-		if int(sides.get(id, 0)) == player.team:
-			continue
-
-		var distance := other.controller.state.position.distance_to(player.controller.state.position)
-
-		if distance < closest:
-			closest = distance
-			best = other
-
-	return best
+	return _who.nearest(players, sides, player, &"at_end") if _who != null else null
 
 
 ## Aims a stand-in at [param target] with gs-bot's [GSBotAim] on `bot_difficulty` and says whether
