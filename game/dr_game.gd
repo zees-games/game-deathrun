@@ -529,7 +529,7 @@ func remove_player(player_id: StringName) -> void:
 	sides.erase(player_id)
 	_last_activators.erase(player_id)
 
-	for table in [_bot_route, _bot_walk, _bot_goal, _bot_hands, _bot_watch, _bot_stuck, _bot_settle, _credit, _grace]:
+	for table in [_bot_route, _bot_walk, _bot_goal, _bot_hands, _bot_watch, _bot_stuck, _credit, _grace]:
 		(table as Dictionary).erase(player_id)
 
 	_bot_native().forget(player)
@@ -1659,15 +1659,7 @@ func _run_bots(runners: Array[DrPlayer]) -> void:
 	for player in runners:
 		goals.append(int(_bot_route.get(player.player_id, 0)))
 
-	var world := get_world_3d() # perf-lint: allow singleton_lookup once a tick
-	var space := world.direct_space_state if world != null else null # perf-lint: allow singleton_lookup once a tick
-	var rules := PackedFloat64Array()
-	rules.append(config.run_speed)
-	rules.append(config.gravity)
-	rules.append(config.jump_height)
-	rules.append(config.air_accelerate)
-	var mask := physics.layer_mask(&"world") if physics != null else 1
-	var steps := _bot_native().steer(stage, runners, goals, Vector2i(_tick, tick_rate), rules, mask, space)
+	var steps := _steer(runners, goals)
 
 	for seat in range(runners.size()):
 		var player := runners[seat]
@@ -1675,12 +1667,16 @@ func _run_bots(runners: Array[DrPlayer]) -> void:
 		command.yaw = player.controller.state.yaw
 		command.pitch = player.controller.state.pitch
 
-		if steps.is_empty():
-			_bot_run(player, command)
-		else:
+		if not steps.is_empty():
 			_take_step(player, command, goals[seat], steps, seat * DrBotTable.STRIDE)
 
 		player.controller.apply_command(command)
+
+
+## A step for each of [param runners]; empty without the library, and they stand.
+func _steer(runners: Array[DrPlayer], goals: PackedInt32Array) -> PackedFloat64Array:
+	var rules := PackedFloat64Array([config.run_speed, config.gravity, config.jump_height, config.air_accelerate])
+	return _bot_native().steer(stage, runners, goals, Vector2i(_tick, tick_rate), rules, _world_mask(), _world_space())
 
 
 ## Writes the step at [param from] in [param steps] into [param command], for a runner heading for [param goal].
@@ -1700,80 +1696,15 @@ func _bot_fumbles(player: DrPlayer, index: int) -> bool:
 	return draw.next_range_f(0.0, 100.0) < config.bot_fumble_chance
 
 
-## A stand-in runner: along the route, and over every gap the route lands it across.
-## A `jump` point is where the jump LANDS; the take-off is wherever a ray finds no floor ahead.
+## One stand-in runner's step, along the route and over every gap of it. The hook a game overrides: with an override
+## every runner is asked here alone, else [method _run_bots] steers them all in one call and this is never reached.
 func _bot_run(player: DrPlayer, command: GSFpsCommand) -> void:
-	var route := stage.route()
+	var alone: Array[DrPlayer] = [player]
+	var goals := PackedInt32Array([int(_bot_route.get(player.player_id, 0))])
+	var steps := _steer(alone, goals)
 
-	if route.is_empty():
-		return
-
-	var index := mini(int(_bot_route.get(player.player_id, 0)), route.size() - 1)
-	var point: Dictionary = route[index]
-	var at := player.controller.state.position
-	var toward: Vector3 = (point["at"] as Vector3) - at
-	toward.y = 0.0
-	var grounded := player.controller.state.mode == GSFpsState.Mode.GROUND
-
-	command.yaw = rad_to_deg(atan2(-toward.x, -toward.z))
-	command.move = Vector2(0.0, 1.0)
-
-	_bot_cancel_drift(player, command, route, index, point, toward)
-
-	if bool(point["walk"]):
-		command.set_button(GSFpsCommand.BUTTON_WALK, true)
-
-	if bool(point["crouch"]):
-		command.set_button(GSFpsCommand.BUTTON_CROUCH, true)
-
-	if grounded and _bot_settle_step(player, command, at):
-		return
-
-	_bot_take_off(player, command, point, index, toward, grounded)
-
-	_bot_unstick(player, command)
-
-	if toward.length() > float(point["reach"]):
-		return
-
-	# A landing is not reached until the bot is on its feet on it.
-	if bool(point["jump"]) and not grounded:
-		return
-
-	# Nor from the foot of the step it is on: reach is flat, and a landing 1.2 m back on top of
-	# a 0.94 m riser was ticked off by a bot standing against the riser, which then walked into
-	# the face toward the next point and waited a second for the unstick jump, on every step.
-	# (The take-off above is allowed that close for the same reason: still below the landing.)
-	if bool(point["jump"]) and at.y < (point["at"] as Vector3).y - 0.5:
-		return
-
-	if bool(point["jump"]) and index + 1 < route.size() and bool((route[index + 1] as Dictionary)["jump"]):
-		_bot_settle[player.player_id] = point["at"]
-
-	_bot_route[player.player_id] = index + 1
-
-
-## Jumps from the right spot toward a jump waypoint, unless this bot fumbles it.
-func _bot_take_off(player: DrPlayer, command: GSFpsCommand, point: Dictionary, index: int, toward: Vector3, grounded: bool) -> void:
-	var at := player.controller.state.position
-
-	if bool(point["jump"]):
-		if not grounded:
-			# In the air toward the landing: brake if the jump is going to carry past it.
-			_bot_land_on(player, command, point["at"])
-		elif toward.length() > float(point["reach"]) + 0.5 or at.y < (point["at"] as Vector3).y - 0.5:
-			var heading := toward.normalized()
-			var flat_speed := Vector2(player.controller.state.velocity.x, player.controller.state.velocity.z).length()
-			# Fast enough to cover the distance to the landing within a standing jump's airtime.
-			var airtime := 2.0 * sqrt(2.0 * config.jump_height / maxf(config.gravity, 0.1))
-			var fast_enough := flat_speed * airtime >= toward.length() - 0.3
-
-			# Two rays, because a seam between floor pieces misses for one tick; at_edge jumps at any speed.
-			var at_edge := not _floor_at(at + heading * 0.35)
-			var gap_ahead := not _floor_at(at + heading * 0.7) and not _floor_at(at + heading * 1.4)
-
-			if (at_edge or (gap_ahead and fast_enough)) and not _bot_fumbles(player, index):
-				command.set_button(GSFpsCommand.BUTTON_JUMP, true)
+	if not steps.is_empty():
+		_take_step(player, command, goals[0], steps, 0)
 
 
 ## Jumps when the bot has been running for a second and got nowhere.
@@ -1877,7 +1808,7 @@ func bot_walk_toward(player: DrPlayer, index: int, command: GSFpsCommand) -> boo
 
 		if here != stop:
 			if here < 0:
-				here = _walkway_shortcut(player, points, here, stop)
+				here = _walkway_shortcut(player, here, stop)
 				_bot_walk[player.player_id] = here
 			var next := here + (1 if here < stop else -1)
 			var point: Dictionary = points[next]
@@ -1928,9 +1859,6 @@ func _bot_target_trap(player: DrPlayer = null) -> int:
 	var arrives := _bot_arrivals(player, ready)
 
 	var best := _bot_native().choose_trap(stage, ready, arrives, running, config.run_speed)
-
-	if best == DrCourse.UNREAD:
-		best = _nearest_trap(ready, arrives, running)
 
 	if player != null:
 		var half := maxi(tick_rate / 2, 1)

@@ -377,7 +377,7 @@ func _after_tick(tick: int, state: GSFpsState) -> void:
 	# Not for a runner who has finished (they walk the end arena freely): `at_end` is replicated, so a
 	# predicting client agrees with the server about it.
 	if not at_end:
-		var sent := stage.sends(state.position, team == RUNNER_TEAM)
+		var sent := stage.teleport_at(state.position, team == RUNNER_TEAM)
 
 		if not sent.is_empty():
 			_go_through(state, sent)
