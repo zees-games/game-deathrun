@@ -490,38 +490,53 @@ func is_alive() -> bool:
 	return health == null or health.alive
 
 
+## The native half of the drawing (gs-sim): the marker, the figure, its movement and what its hand holds.
+static var _draw: Object = GSNativeHooks.make(&"GSSimDeathrunDraw", "nobody is drawn")
+
+## What the figure was last dressed for, and in whose avatar; the native half asks for [method _dress] when either changed.
+var _dressed_for: Variant = null
+var _dressed_as: GSAvatar = null
+
+## What [method _show_held] last showed, as the native half tells one weapon from another.
+var _held_as := Vector4i.MIN
+
+
 ## Draws [member beacon] at [param at]. Client side; see mg-smash-copter's `present_beacon`.
 func present_beacon(delta: float, at: Vector3, local_view: bool) -> bool:
-	if not beacon or not is_alive():
-		if beacon_marker != null:
-			beacon_marker.queue_free()
-			beacon_marker = null
-		return false
-
-	if beacon_marker == null:
-		beacon_marker = GSFxBeacon.new()
-		beacon_marker.name = "Beacon"
-		add_child(beacon_marker)
-
-	beacon_marker.local_view = local_view
-	beacon_marker.global_position = at
-	return beacon_marker.advance(delta)
+	return _draw != null and _draw.call(&"present_beacon", self, delta, at, local_view)
 
 
-## What the figure is told of its movement, kept so a frame builds no dictionary.
-var _motion: Dictionary = {}  # perf-lint: allow untyped_array the native figure takes it untyped
+func _new_marker() -> void:
+	beacon_marker = GSFxBeacon.new()
+	beacon_marker.name = "Beacon"
+	add_child(beacon_marker)
 
 
 ## Draws this player's body for one frame at [param at]. Client side. Returns whether shown.
 ##
 ## Shown for everybody but the one the camera belongs to in first person, and anybody dead.
+## `DrClientBase.present_frame` draws everybody in one native call; this is one player's, for a killcam or a subclass.
 func present_body(own_view: bool, at: Vector3, team_colour: Color, batch: GSHumanoidFigureBatch = null) -> bool:
-	var shown := not own_view and is_alive()
+	if _draw == null:
+		return false
+
+	var drawn: Array = _draw.call(&"present_body", self, own_view, at, team_colour)
+	var people: Array = drawn[1]
+
+	if batch != null and not people.is_empty():
+		batch.add(people[0], drawn[2][0], drawn[3][0])
+	elif not people.is_empty():
+		GSHumanoidFigureBatch.animate_all(people, drawn[2], drawn[3])
+
+	return drawn[0] > 0
+
+
+## Builds the figure for [param team_colour] and the avatar worn now, when it is not already that.
+func _dress(team_colour: Color) -> void:
+	_dressed_for = team_colour
+	_dressed_as = avatar
 
 	if figure == null:
-		if not shown:
-			return false
-
 		figure = DrFigure.new()
 		figure.name = "Figure"
 		add_child(figure)
@@ -532,23 +547,8 @@ func present_body(own_view: bool, at: Vector3, team_colour: Color, batch: GSHuma
 		var height := controller.tunables.stand_height \
 			if controller != null and controller.tunables != null else 1.8
 		figure.build(height, atlas, team_colour)
-
-	figure.visible = shown
-
-	if shown:
-		_present_held()
-
-	if shown and controller != null:
-		var velocity := controller.state.velocity
-		_motion["on_floor"] = controller.state.mode == GSFpsState.Mode.GROUND
-		_motion["vertical"] = velocity.y
-		_motion["crouched"] = controller.state.crouch_fraction > 0.5
-		# The view's pitch: the upper body, the arms and the gun follow it.
-		_motion["aim"] = deg_to_rad(controller.state.pitch)
-		figure.set_motion(_motion)
-		figure.pose(at, deg_to_rad(controller.state.yaw), Vector2(velocity.x, velocity.z).length(), batch)
-
-	return shown
+		# A build empties the hand.
+		_held_as = Vector4i.MIN
 
 
 ## Records a weapon the server dealt them. [param round_number] is the client's round.
@@ -570,31 +570,12 @@ func held_id() -> StringName:
 	return held_by_slot(dealt, mirror_slot) if mirrored else &""
 
 
-## Tells the figure what is in this player's hand this frame, and whether it went off.
-func _present_held() -> void:
+## Puts what is in this player's hand now into the figure's; called when it changed.
+func _show_held() -> void:
 	var rig := _rig()
-	var id := &""
-	var switching := false
-	var fired := 0
-	var kind := 0
-
-	if rig != null and rig.arsenal != null:
-		var def := rig.arsenal.current_def()
-		id = def.id if def != null else &""
-		switching = rig.arsenal.is_switching()
-		var seq := rig.fire_seq % ZeeWeaponNet.FIRE_SEQ_WRAP
-		fired = ZeeWeaponNet.uses_between(_seen_fire_seq, seq) if _seen_fire_seq >= 0 else 0
-		_seen_fire_seq = seq
-		kind = rig.fire_kind
-	elif mirrored:
-		id = held_by_slot(dealt, mirror_slot)
-		switching = mirror_switching
-		fired = mirror_fired
-		kind = mirror_fire_kind
-
-	mirror_fired = 0
-	figure.hold(id, switching)
-	figure.fired(fired, kind)
+	var switching := rig.arsenal.is_switching() if rig != null and rig.arsenal != null \
+		else mirrored and mirror_switching
+	figure.hold(held_id(), switching)
 
 
 ## Which of [param ids] is in [param slot], or nothing. The first dealt wins a shared slot,
