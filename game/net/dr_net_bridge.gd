@@ -388,8 +388,8 @@ func _on_world_rebuilt() -> void:
 ## their net ids (kept for a joiner).
 var _toy_nets: Array = []
 
-## gs-sim's GSSimZzMirrors: every toy into its net's fields in one call; null without the library, and then no toy moves on a client.
-var _mirrors: Object = ClassDB.instantiate(&"GSSimZzMirrors") if ClassDB.class_exists(&"GSSimZzMirrors") else null
+## The server's: the toys [method DrToyNet.mirror] reads into their nets in one call a tick.
+var _toy_pull: Array = []
 var _toys_body: PackedByteArray = PackedByteArray()
 
 ## Client: which map the last TOYS was for. Its mirrors are registered at once and handed their
@@ -430,8 +430,6 @@ func _toy_entity(toy: GSPropBody, parent: Node, net_id: int) -> DrToyNet:
 		parent.add_child(holder)
 	var at: Node = holder if holder != null else toy
 	at.add_child(behaviour)
-	if net.is_server:
-		behaviour.pull()
 	var identity := GSNetIdentity.new()
 	identity.name = "Identity"
 	identity.owner_peer_id = 0
@@ -448,6 +446,11 @@ func _toy_entity(toy: GSPropBody, parent: Node, net_id: int) -> DrToyNet:
 			parent.remove_child(holder)
 			holder.queue_free()
 		return null
+	if net.is_server:
+		behaviour.pull()
+		# One that steps itself sets its own fields, and gs-net calls it.
+		if not DrNative.overridden(behaviour, "dr_toy_net.gd", ["_net_simulate"], "toy pulling"):
+			_toy_pull.append(behaviour)
 	_toy_nets.append(behaviour)
 	return behaviour
 
@@ -473,6 +476,7 @@ func _release_toys() -> void:
 			_toy_holder.remove_child(at)
 			at.queue_free()
 	_toy_nets.clear()
+	_toy_pull.clear()
 
 
 ## Client, on TOYS: a mirror for every id at once, under the holder, whether this end's toys
@@ -635,8 +639,8 @@ func ensure_game_ticked(tick: int) -> void:
 	game.hull_view.record(tick)
 
 	# The toys where the physics left them, before the snapshot.
-	if _mirrors != null:
-		_mirrors.call(&"pull_toys", _toy_nets)  # perf-lint: allow dynamic_call (gs-sim is asked by name; one call a tick)
+	if DrToyNet.mirror() != null:
+		DrToyNet.mirror().call(&"pull_list", _toy_pull)  # perf-lint: allow dynamic_call (gs-sim is asked by name; one call a tick)
 
 # --- The client tick -------------------------------------------------------
 
