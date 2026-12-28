@@ -94,9 +94,7 @@ game/dr_client_base.gd::_server_count::alloc	4
 game/dr_client_base.gd::_server_count::untyped_array	1
 game/dr_client_base.gd::board_snapshot::alloc	3
 game/dr_client_base.gd::board_snapshot::untyped_array	2
-game/dr_client_flashlight.gd::_present_flashlights::alloc	2
 game/dr_client_flashlight.gd::_present_flashlights::dynamic_call	1
-game/dr_client_flashlight.gd::_present_flashlights::string_build	1
 game/dr_client_state.gd::touch_layout::alloc	1
 game/dr_client_state.gd::touch_layout::string_build	1
 game/dr_client_world.gd::_apply_map_config::string_build	3
