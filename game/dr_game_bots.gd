@@ -26,10 +26,6 @@ var round_number: int = 0
 
 var _tick: int = 0
 
-## player id -> the [GSBotAim] a stand-in fights with.
-var _bot_hands: Dictionary = {}
-
-
 ## The stand-ins' native side, made with the first one that moves. See [method _bot_native].
 var _bot_table: DrBotTable = null
 
@@ -62,27 +58,11 @@ func _nearest_enemy(player: DrPlayer) -> DrPlayer:
 	return _who.nearest(players, sides, player, &"at_end") if _who != null else null
 
 
-## Aims a stand-in at [param target] with gs-bot's [GSBotAim] on `bot_difficulty` and says whether
-## it fires this tick. Seeded per bot and per round so an empty server does not replay one fight.
+## Aims a stand-in at [param target] on `bot_difficulty`, as gs-bot's [GSBotAim] does (gs-sim holds the
+## aim), and writes whether it fires this tick. Seeded per bot and per round so an empty server does not
+## replay one fight.
 func _aim_bot(player: DrPlayer, command: GSFpsCommand, target: DrPlayer) -> void:
-	var aim: GSBotAim = _bot_hands.get(player.player_id)
-
-	if aim == null:
-		aim = GSBotAim.new(round_number * 8192 + int(player.entity_id % 8192), GSBotSettings.of(self))
-		aim.view_from(command.yaw, command.pitch)
-		_bot_hands[player.player_id] = aim
-
-	var eye := player.eye_position()
-	var at := target.controller.state.position + Vector3(0.0, 1.25, 0.0)
-	var now := float(_tick) / float(maxi(tick_rate, 1))
-	var _new := aim.engage(target.entity_id, eye, at, now)
-	var view := aim.track(eye, at, target.controller.state.velocity, now, 1.0 / float(maxi(tick_rate, 1)))
-	command.yaw = view.x
-	command.pitch = clampf(view.y, -89.0, 89.0)
-	var fire := aim.trigger(now, eye.distance_to(at))
-	if fire:
-		aim.note_shot(eye, at, now)
-	command.set_button(GSFpsCommand.BUTTON_USER_0, fire)
+	_bot_native().aim_one(player, command, target, _tick, tick_rate)
 
 
 # Reacting

@@ -531,8 +531,7 @@ func remove_player(player_id: StringName) -> void:
 	sides.erase(player_id)
 	_last_activators.erase(player_id)
 
-	for table in [_bot_hands, _grace]:
-		(table as Dictionary).erase(player_id)
+	var _ungraced := _grace.erase(player_id)
 
 	_bot_native().forget(player)
 	_watch.forget(player)
@@ -1748,6 +1747,8 @@ func bot_here(player: DrPlayer) -> int:
 	return _bot_native().here(player)
 
 
+## A stand-in at the end. gs-sim fights these in the tick's one call; this is asked only where a
+## world's script overrides it, [method _aim_bot] or [method _nearest_enemy].
 func _bot_fight(player: DrPlayer, command: GSFpsCommand) -> void:
 	var enemy := _nearest_enemy(player)
 
@@ -1755,17 +1756,7 @@ func _bot_fight(player: DrPlayer, command: GSFpsCommand) -> void:
 		return
 
 	_aim_bot(player, command, enemy)
-	var distance := enemy.controller.state.position.distance_to(player.controller.state.position)
-
-	if distance > 7.0:
-		command.move = Vector2(0.0, 1.0)
-	elif distance < 3.0:
-		command.move = Vector2(0.0, -1.0)
-	else:
-		# Sideways, a step each second the other way: a bot that stands still to shoot is a
-		# bot that is shot.
-		command.move = Vector2(1.0 if (_tick / tick_rate) % 2 == 0 else -1.0, 0.0)
-
+	_bot_native().close_one(player, command, enemy, _tick / maxi(tick_rate, 1))
 
 
 func _on_player_died(player: DrPlayer, damage: GSDamage) -> void:
