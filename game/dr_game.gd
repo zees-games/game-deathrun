@@ -1563,7 +1563,12 @@ func toggle_flashlight(id: StringName) -> bool:
 func _advance_toys(delta: float) -> void:
 	if stage == null or stage.toys == null or stage.toys.count() == 0:
 		return
-	_watch.push_toys(players, stage.toys)
+	if _toy_push == null:
+		_watch.push_toys(players, stage.toys)
+	else:
+		for id: StringName in players:
+			_toy_push.call(&"add", players[id]) # perf-lint: allow dynamic_call an override's own push
+		_toy_push.call(&"push", stage.toys) # perf-lint: allow dynamic_call an override's own push
 	stage.toys.advance(delta)
 
 

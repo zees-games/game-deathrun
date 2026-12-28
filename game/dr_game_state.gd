@@ -155,6 +155,8 @@ var toy_rules: GSPropBodyRules = GSPropBodyRules.new()
 
 ## What the course did to everybody, whose key went down, who walks into a toy: asked once a tick.
 var _watch := DrWatch.new()
+## A subclass's own toy push ([code]dr_toy_push.gd[/code]); null: gs-sim pushes.
+var _toy_push: RefCounted = null
 
 ## Guns lying about (`dr_weapon_layer.gd`), built on both ends, and the `sv_weapon_drop*` rules it runs under: bound by the module, REPLICATED.
 var weapon_layer: DrWeaponLayer = null
