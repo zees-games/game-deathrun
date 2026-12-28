@@ -6,9 +6,7 @@ const DrConfig := preload("dr_config.gd")
 const DrCourse := preload("dr_course.gd")
 const DrPlayer := preload("dr_player.gd")
 const DrBotTable := preload("dr_bot_table.gd")
-
-## The preset the bots' numbers are taken relative to, so medium plays as before presets.
-## Fewest walkway points a round's first step may skip, counting from the spawn (point -1).
+const DrWatch := preload("dr_watch.gd")
 
 @export var config: DrConfig = null
 
@@ -28,57 +26,32 @@ var round_number: int = 0
 
 var _tick: int = 0
 
-## Stand-in activators: player id -> the walkway point they last reached (-1: still at the spawn).
-var _bot_walk: Dictionary = {}
-
+## player id -> the [GSBotAim] a stand-in fights with.
 var _bot_hands: Dictionary = {}
 
 
 ## The stand-ins' native side, made with the first one that moves. See [method _bot_native].
 var _bot_table: DrBotTable = null
 
-## This tick's runners, for [member _bot_table] to steer together.
-var _bot_runners: Array[DrPlayer] = []
-
-## Whose turn it is in the course's look at everybody: their place in [member players]. See [method _ask_course].
-var _watch_seat := -1
-
 
 func _bot_native() -> DrBotTable:
 	if _bot_table == null:
-		_bot_table = DrBotTable.new(self)
+		_bot_table = DrBotTable.new(self, _bot_fumbles)
 
 	return _bot_table
 
 
-## The walkway point already reached at round start: the nearest to [param stop] that is close and in
-## the open. A tour revisits its own corridors, so without it a late activator walks from the start.
-# native-twin: GSSimDeathrunWalk.shortcut
-func _walkway_shortcut(player: DrPlayer, here: int, stop: int) -> int:
-	return _bot_native().shortcut(stage, player.controller.state.position, here, stop, _world_mask(), _world_space())
+## Whether a runner misses the jump at route point [param _index]. The world's own rule.
+func _bot_fumbles(_player: DrPlayer, _index: int) -> bool:
+	return false
 
 
-## The seconds in which [param player] would be at the button of each of [param traps], walking at run speed; all
-## zero for nobody.
-# native-twin: GSSimDeathrunWalk.arrivals
-func _bot_arrivals(player: DrPlayer, traps: PackedInt32Array) -> PackedFloat64Array:
-	if player == null:
-		var nobody := PackedFloat64Array()
-		nobody.resize(traps.size())
-		return nobody
-
-	return _bot_native().arrivals(stage, player.controller.state.position, int(_bot_walk.get(player.player_id, -1)),
-			traps, maxf(config.run_speed, 0.1), _world_mask(), _world_space())
-
-
-# native-twin: GSSimDeathrunWalk.arrivals
 func _world_mask() -> int:
 	return physics.layer_mask(&"world") if physics != null else 1
 
 
-# native-twin: GSSimDeathrunWalk.arrivals
 func _world_space() -> PhysicsDirectSpaceState3D:
-	var world := get_world_3d() # perf-lint: allow singleton_lookup once a trap re-pick, for the native rays
+	var world := get_world_3d() # perf-lint: allow singleton_lookup once a tick, for the native rays
 	return world.direct_space_state if world != null else null # perf-lint: allow singleton_lookup as above
 
 
@@ -162,17 +135,3 @@ func _walk_after(landed: Vector3, from_index: int) -> int:
 			best = i
 
 	return best
-
-
-## Asks the course about everybody at once, for [method DrGame._watch_course] to read by seat (their place in
-## [member players]). Nobody is left out, so a seat is only a count.
-func _ask_course() -> void:
-	var feet := PackedVector3Array()
-	var crouched := PackedByteArray()
-
-	for id: StringName in players:
-		var state: GSFpsState = (players[id] as DrPlayer).controller.state
-		feet.append(state.position)
-		crouched.append(int(state.is_crouched()))
-
-	stage.ask_watch(feet, crouched, _tick)

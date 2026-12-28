@@ -76,7 +76,7 @@ func _run() -> void:
 			next_print += every
 			var state := bot.controller.state
 			print("%6.2f  %-28s v %-26s %s  route %d" % [t, str(state.position), str(state.velocity.snapped(Vector3.ONE * 0.01)),
-				GSFpsState.Mode.keys()[state.mode], int(game._bot_route.get(bot.player_id, 0))])
+				GSFpsState.Mode.keys()[state.mode], game.bot_goal(bot)])
 
 		for line in said:
 			print("  %s" % line)

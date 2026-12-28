@@ -714,14 +714,12 @@ func set_fired(index: int, tick: int) -> void:
 		return
 
 	fired[index] = tick
-	_forget_asked()
 	_posed_tick = -2147483648
 
 
 ## Every trap home, for the top of a round.
 func reset_traps() -> void:
 	fired.fill(-1)
-	_forget_asked()
 	_posed_tick = -2147483648
 
 

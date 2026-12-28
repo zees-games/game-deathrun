@@ -20,7 +20,6 @@ const RUNNER_PADS: PackedInt32Array = [Zone.RUNNER_PAD]
 const ACTIVATOR_PADS: PackedInt32Array = [Zone.ACTIVATOR_PAD]
 ## The finish is asked about a player's middle.
 const FINISH_LIFT := Vector3(0.0, 0.9, 0.0)
-const NEVER := -2147483648
 const UNREAD := -2
 ## What a pad that is not there sends to.
 const NOWHERE: Array[Variant] = []
@@ -58,17 +57,10 @@ var _has_wind := false
 ## Where each pad sends whoever is in it, as [method teleport_at] says it: the activators' pads, then the runners'.
 var _sent: Array[Array] = [[], []]
 var _zone_progress := PackedInt32Array()
-## Each trap's walkway point (-1: none), and how far along the walkway each point is. Read once a build.
+## Each trap's walkway point (-1: none). Read once a build.
 var _walkway_stops := PackedInt32Array()
-var _walkway_lengths := PackedFloat64Array()
 ## The one player [method teleport_at] asks about, reused.
 var _pad_feet := PackedVector3Array([Vector3.ZERO])
-
-## The last [method ask_watch]: who stood where on which tick, and what the course did to them.
-var _asked_tick := NEVER
-var _asked_feet := PackedVector3Array()
-var _asked := PackedInt32Array()
-var _asked_finish := PackedInt32Array()
 
 
 ## What kills somebody standing at [param feet] on [param tick]: a trap's index, `KILLED_BY_COURSE` for a pit, a pool or
@@ -156,35 +148,11 @@ func route() -> Array: # perf-lint: allow untyped_array the course document's ow
 	return NOWHERE
 
 
-## Asks what the course does to everybody on [param tick], for [method lethal_to], [method reach_of] and
-## [method finishes] to read by seat (a player's place in [param feet]).
-func ask_watch(feet: PackedVector3Array, crouched: PackedByteArray, tick: int) -> void:
+## Asks [param watcher] (`GSSimDeathrunWatch`) what the course does to everybody on [param tick]: its rows. With an
+## answer of the course's own script, whoever that would decide about is left to it.
+func watch(watcher: Object, players: Dictionary, sides: Dictionary, tick: int) -> PackedInt32Array:
 	_write_tables()
-	_asked_tick = tick
-	_asked_feet = feet
-	_asked = PackedInt32Array()
-	_asked_finish = PackedInt32Array()
-
-	if feet.is_empty() or _own_watch or _trap_table == null:
-		return
-
-	_asked = _trap_table.watch(feet, crouched, tick, fired, maxi(tick_rate, 1))
-	_asked_finish = _zone_table.first_in(feet, FINISH_ZONE)
-
-
-## [method lethal_at] for the player in [param seat] of the last [method ask_watch].
-func lethal_to(seat: int, feet: Vector3, crouched: bool, tick: int) -> int:
-	return _asked[seat * 2] if _is_asked(seat, feet, tick) else lethal_at(feet, crouched, tick)
-
-
-## [method trap_around] for that player.
-func reach_of(seat: int, feet: Vector3, tick: int) -> int:
-	return _asked[seat * 2 + 1] if _is_asked(seat, feet, tick) else trap_around(feet, tick)
-
-
-## [method in_finish] for that player.
-func finishes(seat: int, feet: Vector3, tick: int) -> bool:
-	return _asked_finish[seat] >= 0 if _is_asked(seat, feet, tick) else in_finish(feet)
+	return watcher.look(players, sides, _trap_table, _zone_table, fired, Vector2i(tick, maxi(tick_rate, 1)), kill_height(), _own_watch)
 
 
 ## Where a player with its feet at [param at] is once the floor it stands on ([param ground_id], 0 for none) and then
@@ -199,11 +167,19 @@ func moves(ground_id: int, at: Vector3, crouched: bool, tick: int) -> Vector3:
 	return at + push_at(at, crouched, tick)
 
 
-## The trap of [param traps_ready] a stand-in activator should press, as [param bots] (`GSSimCourseBots`) chooses it, or -1.
-func choose_trap(bots: Object, traps_ready: PackedInt32Array, arrive: PackedFloat64Array,
-		runners: PackedVector3Array, run_speed: float) -> int:
+## Tells [param drive] (`GSSimDeathrunDrive`) a tick's players, the traps as fired and the route.
+func begin_drive(drive: Object, players: Dictionary, sides: Dictionary, clock: Vector3i, rules: PackedFloat64Array,
+		mask: int, space: PhysicsDirectSpaceState3D) -> void:
 	_write_tables()
-	return bots.choose_trap(_trap_table, _route_table, traps_ready, arrive, runners, run_speed) if _trap_table != null else -1
+	drive.begin(players, sides, _route_table, fired, clock, rules, mask, space)
+
+
+## Tells [param drive] the course as built: its walkway, and a row for each trap.
+func write_drive(drive: Object, points: PackedVector3Array, reach: PackedFloat64Array, buttons: PackedVector3Array,
+		stops: PackedInt32Array, zones: PackedVector3Array, progress: PackedInt32Array, touches: PackedByteArray,
+		seconds: PackedFloat64Array) -> void:
+	_write_tables()
+	drive.set_course(points, reach, buttons, stops, zones, progress, touches, seconds, _route_table)
 
 
 ## How far along the route trap [param index]'s zone is, read once a build.
@@ -216,27 +192,13 @@ func zone_progress(index: int) -> int:
 	return _zone_progress[index]
 
 
-## The flat length of the walkway [param points] between two of its places, in either direction.
-func walkway_between(points: Array, from: int, to: int) -> float: # perf-lint: allow untyped_array the course document's own
-	if _walkway_lengths.size() != points.size():
-		_read_walkway(points)
-
-	return absf(_walkway_lengths[to] - _walkway_lengths[from])
-
-
+## Finds each trap's walkway point.
 func _read_walkway(points: Array) -> void: # perf-lint: allow untyped_array the course document's own
 	var by_button: Dictionary[String, int] = {} # perf-lint: allow alloc once a build
-	var total := 0.0
-	var last := Vector3.ZERO
-	_walkway_lengths.resize(points.size())
 
 	for i in range(points.size()):
 		var point: Dictionary = points[i] # perf-lint: allow untyped_array a row of the course document
-		var at: Vector3 = point["at"]
 		var button := str(point["button"]) # perf-lint: allow string_build once a build
-		total += Vector2(at.x - last.x, at.z - last.z).length() if i > 0 else 0.0
-		last = at
-		_walkway_lengths[i] = total
 
 		if not by_button.has(button):
 			by_button[button] = i
@@ -247,14 +209,8 @@ func _read_walkway(points: Array) -> void: # perf-lint: allow untyped_array the 
 		_walkway_stops[index] = by_button.get(str((traps[index]["spec"] as Dictionary)["id"]), -1) # perf-lint: allow string_build once a build
 
 
-## Drops the last [method ask_watch]: a press or a reset since then changes its answers.
-func _forget_asked() -> void:
-	_asked_tick = NEVER
-
-
 ## Drops the tables with the pieces they were written from.
 func _forget_tables() -> void:
-	_forget_asked()
 	_trap_table = null
 	_zone_table = null
 	_route_table = null
@@ -263,11 +219,6 @@ func _forget_tables() -> void:
 	_sent = [[], []]
 	_tables_for = Vector2i(-1, -1)
 	_walkway_stops = PackedInt32Array()
-	_walkway_lengths = PackedFloat64Array()
-
-
-func _is_asked(seat: int, feet: Vector3, tick: int) -> bool:
-	return not _asked.is_empty() and tick == _asked_tick and seat < _asked_feet.size() and _asked_feet[seat] == feet
 
 
 ## Writes the tables for the course as built, once: again after [method clear] or when the pieces change count.
