@@ -1006,84 +1006,14 @@ func _pointer_ours() -> bool:
 ## the same command that was sent, and a second sample would predict something different from
 ## what the server was told.
 func _physics_process(delta: float) -> void:
-	if _offline:
-		_drive_offline(delta)
-		return
-
-	if net == null or not net.is_running() or bridge == null:
-		return
-
-	# The clock says how many ticks this frame is worth, which on a client whose engine runs
-	# at the server's rate is almost always exactly one.
-	# Snapshots read since the last frame are reconciled before the clock moves: the replay runs to the clock's
-	# tick, and after `advance` that is a tick `predict_tick` has yet to simulate, so it was played twice.
-	net.flush_reconcile()
-
-	var ticks := net.clock.advance(delta)
-
-	# The clock has advanced; only the sampling waits, so the mouse does not pile up a turn
-	# behind the cover and the server sees an idle body until it lifts.
-	if _covered():
-		return
-
-	var move := _sampler.sample(delta) if _sampler != null else GSFpsCommand.new()
-	_stamp(move)
-
-	# [b]Each pass is its own tick.[/b] `advance` has already moved the clock by all of
-	# them, so `input_tick()` is the LAST one on every pass: a frame worth two ticks sent
-	# the second twice and the first never, the server repeated a stale command for the
-	# one it never got, and the predictor's replay stopped at the hole and drew the player
-	# short of where they were -- after every hitch, and on every frame the display and
-	# the tick rate do not line up. Arithmetic here rather than a new gs-net call,
-	# because a pack has to run on whatever client shell the player already has.
-	for i in range(ticks):
-		if not net.clock.is_synced():
-			continue
-
-		bridge.client_tick(net.clock.input_tick() - (ticks - 1 - i), move, _slot, _use, _aim_sent())
-
-	# A teleport turns the predicted body in the tick; the mouse's own angles are this sampler's,
-	# and the next command would turn them back. Read after the tick, so a replay that crossed
-	# the same teleport re-aims to wherever the body is looking by then and costs no turn.
-	if player != null and _sampler != null and player.warps != _seen_warps:
-		_seen_warps = player.warps
-		_sampler.look_at_angles(player.controller.state.yaw, player.controller.state.pitch)
-
-	_drive_view_model(move)
-
-
-## Offline the world samples for itself; what is left is the buttons this file owns.
-func _drive_offline(_delta: float) -> void:
-	if player == null or player.sampler == null:
-		return
-
-	var pending := player.controller.current_command
-
-	if pending != null:
-		_stamp(pending)
-		player.wanted_slot = _slot
-
-	player.aiming = _aim_sent()
-	player.wants_use = _use and not _covered()
-
-	_drive_view_model(pending)
+	if _client_frame != null:
+		_client_frame.call(&"input_deathrun", self, delta)  # perf-lint: allow dynamic_call the library is optional
 
 
 ## Puts this game's three buttons and the slot onto a command.
 func _stamp(command: GSFpsCommand) -> void:
-	if command == null:
-		return
-
-	command.set_button(DrNetCommand.BUTTON_FIRE, _firing)
-	command.set_button(DrNetCommand.BUTTON_ALT, _alt)
-	command.set_button(DrNetCommand.BUTTON_RELOAD, _reloading)
-
-	if is_roaming():
-		# The roaming spectator flies a camera and does not walk the dead body about. Here and
-		# not in the physics frame, so the offline world's own sample (`command_stamp`) is
-		# zeroed too, which is the gap a previous roaming client left open.
-		command.move = Vector2.ZERO
-		command.buttons = 0
+	if _client_frame != null:
+		_client_frame.call(&"stamp_deathrun", self, command, _stamp_buttons)  # perf-lint: allow dynamic_call the library is optional
 
 
 ## A hit the server confirmed for this player's shot: the marker, and zee's red burst on the body
@@ -1183,54 +1113,7 @@ func _watched_through_eyes() -> DrPlayer:
 ## Once a FRAME, like the rig: the target's pose is the drawn one, so a camera moved on the
 ## tick would step at the tick rate however smoothly the target is drawn.
 func _drive_spectator_camera() -> bool:
-	if not is_spectating():
-		if camera.get_parent() == self:
-			_place_camera()
-
-			if view_model != null and is_instance_valid(view_model):
-				view_model.visible = true
-
-		if hud != null:
-			hud.set_watching("")
-
-		return false
-
-	if camera.get_parent() != self:
-		camera.get_parent().remove_child(camera)
-		add_child(camera)
-		camera.current = true
-
-		if _arm != null and is_instance_valid(_arm):
-			_arm.queue_free()
-			_arm = null
-
-	# A view model left on is somebody else's gun drawn in front of the camera.
-	if view_model != null and is_instance_valid(view_model):
-		view_model.visible = false
-
-	# Chase and death cameras pulled out of the course by gs-spectate, given the level.
-	var manager: GSSpectatorManager = game.spectate.manager
-	if manager != null and manager.camera_world == null and game.physics != null:
-		manager.camera_world = camera.get_world_3d()
-		manager.camera_mask = _level_mask()
-
-	var where := game.spectate.camera_for(player.player_id)
-
-	if game.spectate.is_roaming(player.player_id):
-		where = _fly_free_camera()
-	else:
-		_free_cam = null
-
-	# Identity is gs-spectate's "no answer" — a target it could not find. Holding the last
-	# frame is better than a camera at the world origin.
-	if where != Transform3D.IDENTITY:
-		camera.global_transform = where
-
-	if hud != null:
-		game.spectate.roam_key = _key(DrBindings.ROAM)
-		hud.set_watching(game.spectate.line_for(player.player_id))
-
-	return true
+	return _client_frame != null and _client_frame.call(&"spectator_camera", self, DrBindings.ROAM)  # perf-lint: allow dynamic_call the library is optional
 
 
 ## The free-roam key: into a free camera while out, and back onto a player from it. On a
@@ -1256,43 +1139,6 @@ func toggle_roam() -> void:
 func is_roaming() -> bool:
 	return game != null and game.spectate != null and player != null \
 		and game.spectate.is_roaming(player.player_id)
-
-
-## One frame of the free camera: the mouse turn folded in, then the movement keys. Seeded from
-## where the camera was on the first frame of a roam, so it starts where the spectator looked.
-## The pose is kept in the manager too, so a later hand-over starts from it.
-func _fly_free_camera() -> Transform3D:
-	if _free_cam == null:
-		_free_cam = GSSpectatorFreeCam.new()
-		_free_cam.rules = game.spectate_rules
-		_free_cam.seed_from(camera.global_transform)
-
-	var sens := deg_to_rad(_sampler.tunables.mouse_sensitivity) if _sampler != null else 0.0025
-	_free_cam.look(Vector2(-_roam_look.x, -_roam_look.y) * sens)
-	_roam_look = Vector2.ZERO
-
-	var move := Vector3.ZERO
-
-	if _pointer_ours() and not _covered():
-		move = Vector3(
-			_strength(&"gs_fps_right") - _strength(&"gs_fps_left"),
-			_strength(&"gs_fps_jump") - _strength(&"gs_fps_crouch"),
-			_strength(&"gs_fps_forward") - _strength(&"gs_fps_back"),
-		)
-
-	var pose := _free_cam.step(
-		move, _held(&"gs_fps_sprint"), _held(&"gs_fps_walk"), get_process_delta_time()
-	)
-	var _kept := game.spectate.manager.move_free(String(player.player_id), pose.origin, pose.basis)
-	return pose
-
-
-static func _strength(action: StringName) -> float:
-	return Input.get_action_strength(action) if InputMap.has_action(action) else 0.0
-
-
-static func _held(action: StringName) -> bool:
-	return InputMap.has_action(action) and Input.is_action_pressed(action)
 
 
 ## The key an action is on, as the player has it bound.
