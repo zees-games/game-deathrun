@@ -1124,50 +1124,27 @@ func _process(delta: float) -> void:
 		_present_effects(delta)
 		return
 
-	# Drawn every FRAME from the controller's own interpolated view, not once per tick.
-	# Another game in this family measured what the other way costs: a client stepping physics
-	# at one rate and drawing at another advances the camera in bursts, which is a 47% change
-	# in apparent speed several times a second and reads as "the game is jittery" with every
-	# simulated number correct.
-	var state := player.controller.state
-	var pitch := deg_to_rad(state.pitch)
-	var yaw := deg_to_rad(state.yaw)
+	# Turned and placed by gs-sim every FRAME, between the last two ticks: a camera left on the player's node, which only
+	# moves on a tick, advances in steps. Written globally rather than by moving the node, because the tick writes the
+	# node and prediction reads it back.
+	var rig: Node3D = _arm if _arm != null and is_instance_valid(_arm) else camera
 
-	var rig: Node3D = camera
+	# The camera's half of the weapon's recoil. Only here, never to the command: the shot already went where the command
+	# pointed.
+	var punch := weapons.view_punch() if weapons != null else Vector2.ZERO
+	if _eyes == null:
+		_eyes = GSNativeHooks.make(&"GSSimEyeRig", "the camera does not follow the player")
+	if _eyes != null:
+		var speed: float = _eyes.call(&"place", player, rig, _rig_height, punch, true)  # perf-lint: allow dynamic_call the library is optional
 
-	if _arm != null and is_instance_valid(_arm):
-		rig = _arm
-
-	# The camera's half of the weapon's recoil. Added here rather than by the weapon,
-	# because this line writes the angles from scratch every frame and would undo it; and
-	# only here, never to the command — the shot already went where the command pointed.
-	if weapons != null:
-		var punch := weapons.view_punch()
-		pitch += deg_to_rad(punch.x)
-		yaw += deg_to_rad(punch.y)
-
-	rig.rotation = Vector3(pitch, yaw, 0.0)
-
-	# [b]And the position from between the last two ticks, which the angles above never
-	# needed.[/b] The rig hangs off the player's node and the node only moves on a tick, so
-	# a camera left there advances in steps: measured offline at 64 ticks and 144 frames,
-	# 160 frames in 288 did not move at all while the player ran, and the per-frame step
-	# varied by 112%. `render_state` blends the last two ticks by the engine's own physics
-	# fraction, which this client makes a fraction through a tick by running the engine at
-	# the world's rate. Written globally rather than by moving the node, because the tick
-	# writes the node and prediction reads it back.
-	#
-	var drawn := player.controller.render_state()
-	rig.global_position = drawn.position + Vector3(0.0, _rig_height, 0.0)
-
-	if weapons != null:
-		var speed := Vector2(state.velocity.x, state.velocity.z).length()
-		weapons.drive_view(
-			Vector2(state.yaw, state.pitch),
-			speed,
-			state.mode != GSFpsState.Mode.AIR,
-			state.crouch_fraction > 0.5
-		)
+		if weapons != null:
+			var state := player.controller.state
+			weapons.drive_view(
+				Vector2(state.yaw, state.pitch),
+				speed,
+				state.mode != GSFpsState.Mode.AIR,
+				state.crouch_fraction > 0.5
+			)
 
 	_present_effects(delta)
 
