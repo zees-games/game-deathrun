@@ -6,7 +6,8 @@ extends "dr_client_base.gd"
 var flash: GSFlashlight = null
 var flash_crowd: GSFlashlightCrowd = null
 var _flash_msec := -100000
-var _flash_retain := 0.0
+## Everybody's beam, placed in gs-sim.
+var _beams: RefCounted = ClassDB.instantiate(&"GSSimPlayerBeams")
 
 
 ## Whether the camera is this player's own eye (first person, not watching anybody); the client says.
@@ -16,7 +17,7 @@ func _eye_is_ours() -> bool:
 
 func _present_effects(delta: float) -> void:
 	super(delta)
-	_present_flashlights(delta)
+	_present_flashlights()
 
 
 ## The sound manager the flashlight clicks play through, or null before audio is up.
@@ -27,7 +28,7 @@ func _flash_audio_ref() -> GSNodeRef:
 
 
 ## The light on the eye follows the server's state (but not for 0.4 s after our own switch, which is shown at once); everybody else's beam, and ours when the camera is not our eye, comes from the crowd.
-func _present_flashlights(delta: float) -> void:
+func _present_flashlights() -> void:
 	if camera == null or player == null:
 		return
 
@@ -63,17 +64,7 @@ func _present_flashlights(delta: float) -> void:
 
 	flash_crowd.set_viewer(camera.global_position)
 
-	for key: Variant in game.players:
-		var other: DrPlayer = game.players[key]
-		var shown := allowed and other.flashlight and other.is_alive() and not other.watching and (other != player or not own_eye)
-		flash_crowd.set_lit(key, shown)
-		if shown:
-			flash_crowd.place(key, other.eye_position(), other.aim_direction())
-
-	_flash_retain -= delta
-	if _flash_retain <= 0.0:
-		_flash_retain = 2.0
-		flash_crowd.retain(game.players.keys())
+	_beams.call(&"place", game.players, player if own_eye else null, allowed, DrPlayer.EYE_HEIGHT, 0.0, flash_crowd)
 
 
 ## Our own switch: shown at once, asked of the server (or done here, offline).
