@@ -125,7 +125,7 @@ game/dr_client_base.gd::drawn_position::hot_gdscript	3
 game/dr_client_flashlight.gd::_eye_is_ours::hot_gdscript	1
 game/dr_client_flashlight.gd::_flash_audio_ref::hot_gdscript	3
 game/dr_client_flashlight.gd::_present_effects::hot_gdscript	2
-game/dr_client_flashlight.gd::_present_flashlights::hot_gdscript	37
+game/dr_client_flashlight.gd::_present_flashlights::hot_gdscript	9
 game/dr_client_state.gd::touch_layout::hot_gdscript	7
 game/dr_client_world.gd::_apply_map_config::hot_gdscript	14
 game/dr_client_world.gd::_disarm_locally::hot_gdscript	7
