@@ -64,7 +64,7 @@ func _present_flashlights() -> void:
 
 	flash_crowd.set_viewer(camera.global_position)
 
-	_beams.call(&"place", game.players, player if own_eye else null, allowed, DrPlayer.EYE_HEIGHT, 0.0, flash_crowd)
+	_beams.call(&"place", game.players, player if own_eye else null, allowed, Vector2.ONE * DrPlayer.EYE_HEIGHT, 0.0, flash_crowd)
 
 
 ## Our own switch: shown at once, asked of the server (or done here, offline).
