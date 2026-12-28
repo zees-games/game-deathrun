@@ -42,7 +42,11 @@ const COMMANDS: Array[Array] = [
 	["aiming", "copy", "last_aim"],
 ]
 
+const DrNetCommand := preload("dr_net_command.gd")
+const DrToyNet := preload("dr_toy_net.gd")
+
 static var _wire: Object = null
+static var _net: Object = null
 
 
 ## The one wire every behaviour shares, or null without the library.
@@ -54,12 +58,19 @@ static func wire() -> Object:
 	return _wire
 
 
-## The commands the peers sent, onto their players. A bot has no peer and is left alone.
-static func commands(behaviours: Dictionary) -> void:
-	var native := wire()
+## The bridge's tick on both ends and a predicted player's step, all in gs-sim, or null without the library.
+static func match_net() -> Object:
+	if _net == null:
+		_net = GSNativeHooks.make(&"GSSimDeathrunNet", "no match ticks: nobody moves and no input is sent or read")
 
-	if native != null:
-		native.call(&"commands", behaviours)  # perf-lint: allow dynamic_call the library is optional
+		if _net != null:
+			var kit := [
+				func() -> GSNetInput: return DrNetCommand.new(),
+				GSNetInput, GSNetWriter, GSNetReader, GSResult,
+			]
+			_net.call(&"setup", wire(), kit, DrToyNet)  # perf-lint: allow dynamic_call the library is optional
+
+	return _net
 
 
 ## One player, on registration or after a tick.

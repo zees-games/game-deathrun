@@ -191,22 +191,10 @@ func _register_net_vars() -> void:
 
 
 func _net_apply_input(input: GSNetInput, _tick: int) -> void:
-	var command := input as DrNetCommand
+	var native := DrSeatWire.match_net()
 
-	if command != null:
-		last_move = command.move
-		last_slot = command.slot
-		last_use = command.use
-		last_aim = command.aim
-		last_view_q = command.view_lag_q
-		last_view_back = command.view_back
-		last_view_span = command.view_span
-		last_view_tick = command.tick
-
-		if player != null:
-			player.wanted_slot = command.slot
-			player.wants_use = command.use
-			player.aiming = command.aim
+	if native != null:
+		native.call(&"apply_input", self, input)  # perf-lint: allow dynamic_call the library is optional
 
 
 ## On the authority the whole game ticks as one — the course is posed, every player moves,
@@ -214,22 +202,10 @@ func _net_apply_input(input: GSNetInput, _tick: int) -> void:
 ## drives the whole world and the rest find it done. On a predicting client there is one
 ## predicted player, and simulating it is the whole of what a client may compute.
 func _net_simulate(tick: int, delta: float) -> void:
-	if player == null:
-		return
+	var native := DrSeatWire.match_net()
 
-	if identity != null and identity.is_authoritative:
-		if bridge != null:
-			bridge.ensure_game_ticked(tick)
-	elif player.is_alive() and not player.watching:
-		# The prediction: the controller's own tick, which poses the course at this tick
-		# first and carries the player after (see [DrController]) — the same steps the server
-		# takes, so a trapdoor rolling over carries a predicted runner exactly as the server
-		# carries the real one.
-		player.controller.apply_command(last_move.duplicate_command())
-		bridge.game.step_against_view(player.player_id, tick, player.step_controller.bind(tick, delta))
-	# else: nobody out is simulated on the server (DrGame._step), so a dead body predicted falling only drifts from it.
-
-	pull()
+	if native != null:
+		native.call(&"simulate", self, tick, delta, GSFpsNetSync.timer_scale)  # perf-lint: allow dynamic_call the library is optional
 
 
 ## What the simulation left this player as, onto the wire's columns, all in gs-sim. Ping, warps and whatever else only the server
