@@ -24,7 +24,7 @@ Read the family [CLAUDE.md](../../CLAUDE.md) first; this file is only what is sp
 | `game/dr_watch.gd` | what the course did to every player, use keys, lights and pushed toys, asked of gs-sim (`GSSimDeathrunWatch`) once a tick; `_watch_course` acts on the rows |
 | `game/dr_course_doc.gd`, `dr_catalogue.gd` | what a course is (pieces, traps as parts on a timeline, places), validated; every document the server has, the built-in practice course, what is next |
 | `game/dr_game.gd`, `dr_rules.gd` | the simulation: the draw, buttons, deaths, the end, both kinds of bot; a `GSMatchRules` whose outcome is whatever `DrGame` decided |
-| `game/dr_player.gd`, `dr_controller.gd` | one person (movement, the carry, side, hands); `GSFpsController` with the pre/post-simulate hooks the course needs |
+| `game/dr_player.gd`, `dr_controller.gd`, `dr_rows.gd` | one person (movement, the carry, side, hands) and its `GSFpsController`; everybody's movement tick as one native loop (gs-player-controller's roster rows, with the course's carry, pads and launchers asked of gs-sim's `GSSimDeathrunTick`) |
 | `game/dr_config.gd`, `dr_paths.gd` | every rule a course is played under; `rebase` for pack delivery |
 | `game/dr_module.gd`, `dr_services.gd`, `dr_vote.gd`, `dr_server.gd` | the `GSGameModule` (cvars, `dr_status`/`dr_courses`/`dr_traps`/`dr_reload`, stand-ins, delivered courses); chat/voice/moderation; the course vote over gs-vote |
 | `game/net/` | the codec (STAGE, TEAM, TRAP, FINISHED…), link, player behaviour, bridge |

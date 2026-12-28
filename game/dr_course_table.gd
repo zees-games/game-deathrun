@@ -12,6 +12,9 @@ const CHANNEL := "dr.course"
 ## stay with gs-sim. `trap_zone`, `route` and `_part_rest` are read when the tables are written, whoever answers them.
 const WATCH_HOOKS: PackedStringArray = ["lethal_at", "trap_around", "in_finish"]
 const MOVE_HOOKS: PackedStringArray = ["moves", "carry", "push_at"]
+const PAD_HOOKS: PackedStringArray = ["teleport_at"]
+## [constant DrGame.RUNNERS]. Not read from there: DrGame preloads the course.
+const RUNNER_TEAM := 1
 ## Steps the library takes whole: an override of one is reported, it is no longer asked.
 const MOVED: PackedStringArray = [
 	"_since", "trap_extension", "_running", "is_telling", "_index_pieces", "_capsule_in_box", "_inside", "ask_watch", "lethal_to",
@@ -57,6 +60,7 @@ var _pose_table: Variant = null
 ## Whether a developer's script answers what happens to a player, or how the course moves one.
 var _own_watch := false
 var _own_moves := false
+var _own_pads := false
 ## piece index -> its carrier in the trap table, or -1.
 var _movers := PackedInt32Array()
 var _has_wind := false
@@ -173,6 +177,38 @@ func moves(ground_id: int, at: Vector3, crouched: bool, tick: int) -> Vector3:
 	return at + push_at(at, crouched, tick)
 
 
+## Whether a script of the course's own answers what moves or sends a player, so each has to be asked one at a time.
+func asks_moves() -> bool:
+	_write_tables()
+	return _own_moves or _own_pads
+
+
+## What the course does to [param player] once it has moved for [param tick], by [param ticker] (`GSSimDeathrunTick`):
+## the carry and the wind, then a teleport pad.
+func after_player(ticker: Object, player: Object, tick: int) -> void:
+	if not asks_moves():
+		ticker.after(player, _pose_table, _zone_table, _sent, fired, Vector2i(tick, maxi(tick_rate, 1)))
+		return
+
+	var state: GSFpsState = player.controller.state
+
+	if not player.watching:
+		var ground := state.ground_id if state.mode == GSFpsState.Mode.GROUND else 0
+		state.position = moves(ground, state.position, state.is_crouched(), tick)
+		var sent := teleport_at(state.position, player.team == RUNNER_TEAM) if not player.at_end else NOWHERE
+
+		if not sent.is_empty():
+			player._go_through(state, sent)
+
+	ticker.stand(player)
+
+
+## [method after_player] for every row of [param on], in one call.
+func after_players(ticker: Object, players: Dictionary, ids: Array[StringName], on: PackedByteArray, tick: int) -> void:
+	_write_tables()
+	ticker.after_all(players, ids, on, _pose_table, _zone_table, _sent, fired, Vector2i(tick, maxi(tick_rate, 1)))
+
+
 ## Tells [param drive] (`GSSimDeathrunDrive`) a tick's players, the traps as fired and the route.
 func begin_drive(drive: Object, players: Dictionary, sides: Dictionary, clock: Vector3i, rules: PackedFloat64Array,
 		mask: int, space: PhysicsDirectSpaceState3D) -> void:
@@ -244,6 +280,7 @@ func _write_tables() -> void:
 func _build_tables() -> void:
 	_own_watch = DrNative.overridden(self, "dr_course.gd", WATCH_HOOKS, "course traps")
 	_own_moves = DrNative.overridden(self, "dr_course.gd", MOVE_HOOKS, "course carry")
+	_own_pads = DrNative.overridden(self, "dr_course.gd", PAD_HOOKS, "teleport pads")
 	GSNativeHooks.moved(self, GSNativeHooks.stock(self, "dr_course.gd"), MOVED, "course traps",
 		"lethal_at, trap_around, in_finish, moves, carry, push_at, trap_zone or _part_rest")
 	_trap_table = _make_trap_table()

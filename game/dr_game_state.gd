@@ -7,6 +7,7 @@ const DrAmbience := preload("dr_ambience.gd")
 const DrCourseDoc := preload("dr_course_doc.gd")
 const DrFlashlight := preload("dr_flashlight.gd")
 const DrProgress := preload("dr_progress.gd")
+const DrRows := preload("dr_rows.gd")
 const DrRules := preload("dr_rules.gd")
 const DrSpectate := preload("dr_spectate.gd")
 const DrWeaponLayer := preload("dr_weapon_layer.gd")
@@ -175,6 +176,8 @@ var mobile_rules: GSMobileRules = GSMobileRules.new()
 var body_rules: GSPlayerBodyRules = GSPlayerBodyRules.new()
 ## Lag-compensated hulls (`mp_solidplayers_unlag`): a `DrHullView`, set by a netcode bridge on both ends; null with no network, where nothing is lagged. Its rewind moves the bodies in `players`.
 var hull_view: RefCounted = null
+## Everybody's movement tick in one pass; made on the first one.
+var _rows: DrRows = null
 
 
 ## Runs [param work] (a mover's step, at [param tick]) against the hulls where the mover's own view drew them when the rules ask (mp_solidplayers_unlag), else as it is.

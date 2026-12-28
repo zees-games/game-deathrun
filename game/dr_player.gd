@@ -192,8 +192,7 @@ func _ready() -> void:
 	controller.drive = GSFpsController.Drive.EXTERNAL
 	controller.tunables = tunables_for(config)
 	controller.admin_abilities = true
-	controller.before_fn = _before_tick
-	controller.after_fn = _after_tick
+	hear_ticks(true)
 	add_child(controller)
 
 	# Floors here are teleported out from under a rider (a trap platform slides away from someone
@@ -302,9 +301,15 @@ var command_stamp: Callable = Callable()
 
 
 func simulate(tick: int, delta: float) -> void:
-	# The world calls this by name, so a body the load gate froze is skipped here.
+	if before_tick(delta):
+		step_controller(tick, delta, true)
+
+
+## Takes the input of a tick, and whether this body may move at all: one the load gate froze does not. The roster's
+## rows ask it of a player with a sampler.
+func before_tick(delta: float) -> bool:
 	if is_inside_tree() and not can_process():
-		return
+		return false
 
 	if sampler != null:
 		# Settling under the cover runs the body with its input off (falls, lands, no keys).
@@ -316,13 +321,14 @@ func simulate(tick: int, delta: float) -> void:
 
 		controller.apply_command(sampled)
 
-	step_controller(tick, delta, true)
+	return true
 
 
 ## The motor's tick at the weapon's ADS pace while the rig says it is aimed. The server, offline and a predicting client all come through here
 ## and read the same rig rule, so the prediction agrees. The top speed is scaled for the one tick and put back (the tunables are shared).
 ## [param served]: the server's own tick, which may go through [member walk]. A client's replay never does.
 func step_controller(tick: int, delta: float, served: bool = false) -> void:
+	_before_tick(tick)
 	var rig := _rig()
 	var tunables := controller.tunables
 	var scale := rig.ads_move_scale() if rig != null else 1.0
@@ -362,31 +368,34 @@ func _before_tick(tick: int) -> void:
 ## carry writes the STATE and the node together: the controller starts its next tick from
 ## `state.position`, so a displacement applied only to the node is undone by the very next
 ## move — mg-smash-copter found that as a player riding a platform for one frame each tick.
-func _after_tick(tick: int, state: GSFpsState) -> void:
-	global_position = state.position
+func _after_tick(tick: int, _state: GSFpsState) -> void:
+	if stage != null and is_instance_valid(stage):
+		stage.after_player(ticker(), self, tick)
+	else:
+		ticker().stand(self)
 
-	if stage == null or not is_instance_valid(stage) or watching:
+
+## Whether [method _after_tick] runs at the end of each of the controller's ticks: not while the roster's rows answer
+## for everybody at once (`DrRows`).
+func hear_ticks(on: bool) -> void:
+	if on == controller.simulated.is_connected(_after_tick):
 		return
 
-	var ground := state.ground_id if state.mode == GSFpsState.Mode.GROUND else 0
-	state.position = stage.moves(ground, state.position, state.is_crouched(), tick)
-
-	# A teleport, last: after the carry and the wind, so a floor that carried someone onto a pad
-	# sends them from where they ended up. The same pure function of position on the server and
-	# on a predicting client, so neither has to be told.
-	# Not for a runner who has finished (they walk the end arena freely): `at_end` is replicated, so a
-	# predicting client agrees with the server about it.
-	if not at_end:
-		var sent := stage.teleport_at(state.position, team == RUNNER_TEAM)
-
-		if not sent.is_empty():
-			_go_through(state, sent)
-
-	global_position = state.position
+	if on:
+		controller.simulated.connect(_after_tick)
+	else:
+		controller.simulated.disconnect(_after_tick)
 
 
-## [constant DrGame.RUNNERS]. Not read from there: DrGame preloads this file.
-const RUNNER_TEAM := 1
+static var _ticker: Object = null
+
+
+## gs-sim's `GSSimDeathrunTick`: what the course does to whoever has just moved. It holds nothing, so one serves all.
+static func ticker() -> Object:
+	if _ticker == null:
+		_ticker = GSNativeHooks.make(&"GSSimDeathrunTick", "carry and teleport pads")
+
+	return _ticker
 
 
 ## Puts [param state] where a teleport sends it: the spot, the heading, the air (a pad is not
@@ -397,23 +406,8 @@ const RUNNER_TEAM := 1
 ## copy a tick after the fact and left a predicting client to be corrected across the course.
 ## Here the client lands in the same tick as the server and reconciliation replays the same
 ## jump.
-func _go_through(state: GSFpsState, sent: Array) -> void:
-	var carried := state.velocity
-	# The controller's own teleport, not a hand-written copy of it: it also resets the previous-state
-	# blend the render interpolates from (and the position two back), so the local view does not sweep
-	# across the course for a frame.
-	# Not re-aiming the player's mouse on a REPLAY: a correction re-runs ticks the player has already
-	# turned away from, and the sampler is the live view, so the warp's heading would snap it back to
-	# where it pointed a few ticks ago. The simulated yaw is the command's on those ticks anyway.
-	var live_look := controller.sampler
-	if controller.is_replaying():
-		controller.sampler = null
-	controller.teleport(sent[0] as Vector3, float(sent[1]), 0.0)
-	controller.sampler = live_look
-	state.velocity = carried if bool(sent[2]) else Vector3.ZERO
-	state.ground_id = 0
-	warps += 1
-	teleported = true
+func _go_through(_state: GSFpsState, sent: Array) -> void: # perf-lint: allow untyped_array one pad's answer
+	ticker().through(self, sent)
 
 
 func delta_for_tick() -> float:

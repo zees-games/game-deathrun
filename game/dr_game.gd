@@ -423,6 +423,7 @@ func add_player(
 	health.died.connect(func(damage: GSDamage) -> void: _on_player_died(player, damage))
 
 	players[player_id] = player
+	_reseat_rows()
 	sides[player_id] = side
 
 	if match_node != null:
@@ -526,6 +527,7 @@ func remove_player(player_id: StringName) -> void:
 		match_node.remove_player(String(player_id))
 
 	players.erase(player_id)
+	_reseat_rows()
 	sides.erase(player_id)
 	_last_activators.erase(player_id)
 
@@ -1448,11 +1450,29 @@ func simulate(delta: float) -> void:
 ## A tick under a cover: the bodies move, nothing else happens. A body that is not alive or is
 ## watching is left alone, as in [method _step].
 func _step_bodies_only(delta: float) -> void:
-	for id: StringName in players:
-		var body: DrPlayer = players[id]
+	_move_players(delta)
 
-		if body.is_alive() and not body.watching:
-			body.simulate(_tick, delta)
+
+func _reseat_rows() -> void:
+	if _rows != null:
+		_rows.reseat()
+
+
+## Everybody's movement tick. Nobody out is simulated: a body left to fall would fall for the rest of the round, and one
+## standing in a corridor would be a body the next runner collides with. The loop is for a script that overrides a step.
+func _move_players(delta: float) -> void:
+	if _rows == null:
+		_rows = DrRows.new(self)
+
+	if _rows.ready(players):
+		_rows.tick(_tick, delta)
+		return
+
+	for id: StringName in players:
+		var player: DrPlayer = players[id]
+
+		if player.is_alive() and not player.watching:
+			step_against_view(id, _tick, player.simulate.bind(_tick, delta))
 
 
 ## One tick, numbered by the netcode. What the bridge uses. The step is still a fixed
@@ -1486,13 +1506,7 @@ func _step(delta: float) -> void:
 	GSFrameCost.add(&"dr.bots", t)
 
 	t = GSFrameCost.now()
-	for id: StringName in players:
-		var player: DrPlayer = players[id]
-
-		# Nobody out is simulated: a body left to fall would fall for the rest of the round,
-		# and one standing in a corridor would be a body the next runner collides with.
-		if player.is_alive() and not player.watching:
-			step_against_view(id, _tick, player.simulate.bind(_tick, delta))
+	_move_players(delta)
 	GSFrameCost.add(&"dr.players", t)
 
 	t = GSFrameCost.now()
