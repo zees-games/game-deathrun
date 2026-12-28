@@ -33,11 +33,6 @@ func pull() -> void:
 	net_count = toy.count
 
 
-func _net_simulate(_tick: int, _delta: float) -> void:
-	if identity != null and identity.is_authoritative:
-		pull()
-
-
 func _net_state_applied(_tick: int) -> void:
 	_seen = true
 	_draw()

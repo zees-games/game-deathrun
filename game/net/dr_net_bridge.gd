@@ -387,6 +387,9 @@ func _on_world_rebuilt() -> void:
 ## The course's toys on the wire, one behaviour per toy in toy order, and the TOYS event that names
 ## their net ids (kept for a joiner).
 var _toy_nets: Array = []
+
+## gs-sim's GSSimZzMirrors: every toy into its net's fields in one call; null without the library, and then no toy moves on a client.
+var _mirrors: Object = ClassDB.instantiate(&"GSSimZzMirrors") if ClassDB.class_exists(&"GSSimZzMirrors") else null
 var _toys_body: PackedByteArray = PackedByteArray()
 
 ## Client: which map the last TOYS was for. Its mirrors are registered at once and handed their
@@ -632,8 +635,8 @@ func ensure_game_ticked(tick: int) -> void:
 	game.hull_view.record(tick)
 
 	# The toys where the physics left them, before the snapshot.
-	for behaviour: DrToyNet in _toy_nets:
-		behaviour.pull()
+	if _mirrors != null:
+		_mirrors.call(&"pull_toys", _toy_nets)  # perf-lint: allow dynamic_call (gs-sim is asked by name; one call a tick)
 
 # --- The client tick -------------------------------------------------------
 
