@@ -995,49 +995,10 @@ func _set_phase(to: int) -> void:
 	GSLog.debug(CHANNEL, "the round changed phase", {"phase": Phase.keys()[to]})
 
 
-## The clock, and every decision it makes.
-func _advance_phase(delta: float) -> void:
-	if phase == Phase.IDLE:
-		return
-
-	phase_elapsed += delta
-
-	match phase:
-		Phase.COUNTDOWN:
-			if phase_elapsed >= config.countdown_seconds:
-				run_elapsed = 0.0
-				_set_phase(Phase.RUN)
-		Phase.RUN, Phase.SHOWDOWN:
-			run_elapsed += delta
-			_check_round()
-
-
 ## The round's own clock: the document's, under the server's ceiling.
 func round_limit() -> float:
 	var asked := float(course_doc.get("round_seconds", 0.0)) if not start_changes.has("dr_round_seconds") else 0.0
 	return minf(asked, config.round_seconds) if asked > 0.0 else config.round_seconds
-
-
-## Last side standing, or the clock.
-func _check_round() -> void:
-	var runners := alive_on(RUNNERS)
-	var activators := alive_on(ACTIVATORS)
-
-	if runners == 0 and activators == 0:
-		_decide(0, "nobody is left")
-	elif runners == 0:
-		_decide(ACTIVATORS, "the traps got everybody")
-	elif activators == 0:
-		_decide(RUNNERS, "the runners got the activator" if players_on(ACTIVATORS).size() <= 1 \
-			else "the runners got the activators")
-	elif run_elapsed >= round_limit():
-		match config.timeout_winner:
-			RUNNERS:
-				_decide(RUNNERS, "time: the runners held out")
-			ACTIVATORS:
-				_decide(ACTIVATORS, "time: nobody got to the end")
-			_:
-				_decide(0, "time")
 
 
 func _decide(winner: int, why: String) -> void:
@@ -1480,11 +1441,16 @@ func current_tick() -> int:
 	return _tick
 
 
+## The phase clock and the round check, which run every tick, are gs-sim's.
+static var _clock: RefCounted = GSNativeHooks.make(&"GSSimRoundClock", "no round moves on")
+
+
 ## Each part of the tick is a `dr.*` span ([GSFrameCost]: free while no profiler listens), so a
 ## bench pins a slow tick on one of them and not on "physics scripts".
 func _step(delta: float) -> void:
 	var t := GSFrameCost.now()
-	_advance_phase(delta)
+	if _clock != null:
+		_clock.deathrun(self, delta, _who)
 	GSFrameCost.add(&"dr.phase", t)
 
 	t = GSFrameCost.now()
