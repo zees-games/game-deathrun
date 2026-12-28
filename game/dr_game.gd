@@ -1676,13 +1676,36 @@ func _bot_run(player: DrPlayer, command: GSFpsCommand) -> void:
 ## While the runners wait behind the gate, walks a stand-in activator to the first trap's button, so it is there when
 ## the clump arrives (run speed is the runners' too). A hook, as [method _bot_run] is.
 func _bot_take_position(player: DrPlayer, command: GSFpsCommand) -> void:
-	_bot_native().activate_one(player, command, true)
+	var native := _bot_native()
+
+	if not native.own_parts:
+		native.activate_one(player, command, true)
+		return
+
+	var first: int = native.first_trap()
+
+	if first >= 0:
+		var _there := bot_walk_toward(player, first, command)
 
 
 ## A stand-in at the buttons: walks to the trap it goes for and presses it once somebody has been in it for
 ## [member DrConfig.bot_trap_delay]. A hook, as [method _bot_run] is.
 func _bot_activate(player: DrPlayer, command: GSFpsCommand) -> void:
-	_bot_native().activate_one(player, command, false)
+	var native := _bot_native()
+
+	if not native.own_parts:
+		native.activate_one(player, command, false)
+		return
+
+	var target := _bot_target_trap(player)
+
+	if target < 0:
+		return
+
+	if bot_walk_toward(player, target, command):
+		native.press_one(player, command, target)
+	else:
+		player.wants_use = false
 
 
 static var _MEDIUM_BOT: GSBotProfile = GSBotProfile.new()

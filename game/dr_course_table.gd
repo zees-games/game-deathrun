@@ -12,6 +12,12 @@ const CHANNEL := "dr.course"
 ## stay with gs-sim. `trap_zone`, `route` and `_part_rest` are read when the tables are written, whoever answers them.
 const WATCH_HOOKS: PackedStringArray = ["lethal_at", "trap_around", "in_finish"]
 const MOVE_HOOKS: PackedStringArray = ["moves", "carry", "push_at"]
+## Steps the library takes whole: an override of one is reported, it is no longer asked.
+const MOVED: PackedStringArray = [
+	"_since", "trap_extension", "_running", "is_telling", "_index_pieces", "_capsule_in_box", "_inside", "ask_watch", "lethal_to",
+	"reach_of", "finishes", "wind_at", "carried", "_carried_by", "choose_trap", "sends", "along_route", "walkway_between",
+	"_forget_asked", "_is_asked", "_verified", "transform_of",
+]
 
 enum Zone { RUNNER_PAD, ACTIVATOR_PAD, FINISH }
 
@@ -238,6 +244,8 @@ func _write_tables() -> void:
 func _build_tables() -> void:
 	_own_watch = DrNative.overridden(self, "dr_course.gd", WATCH_HOOKS, "course traps")
 	_own_moves = DrNative.overridden(self, "dr_course.gd", MOVE_HOOKS, "course carry")
+	GSNativeHooks.moved(self, GSNativeHooks.stock(self, "dr_course.gd"), MOVED, "course traps",
+		"lethal_at, trap_around, in_finish, moves, carry, push_at, trap_zone or _part_rest")
 	_trap_table = _make_trap_table()
 	_route_table = _make_route_table()
 	_zone_table = _make_zone_table()
