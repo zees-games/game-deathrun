@@ -169,7 +169,7 @@ func _probe() -> void:
 			gap = body.eye_position().distance_to(_game.stage.button_point(target))
 		print("PROBE t=%d phase=%d at=%s target=%d gap=%.2f walk=%s use=%s fired=%d" % [
 			_tick, _game.phase, body.controller.state.position, target, gap,
-			_game._bot_walk.get(id, -9), body.wants_use, _traps])
+			_game.bot_here(body), body.wants_use, _traps])
 
 
 func _movers() -> Array:

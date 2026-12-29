@@ -7,6 +7,7 @@ const DrAmbience := preload("dr_ambience.gd")
 const DrCourseDoc := preload("dr_course_doc.gd")
 const DrFlashlight := preload("dr_flashlight.gd")
 const DrProgress := preload("dr_progress.gd")
+const DrRows := preload("dr_rows.gd")
 const DrRules := preload("dr_rules.gd")
 const DrSpectate := preload("dr_spectate.gd")
 const DrWeaponLayer := preload("dr_weapon_layer.gd")
@@ -153,8 +154,10 @@ var ragdoll_rules: GSPlayerRagdollRules = GSPlayerRagdollRules.new()
 ## walk pushes one). Bound by the module (REPLICATED) and followed by a client, which draws them.
 var toy_rules: GSPropBodyRules = GSPropBodyRules.new()
 
-## This tick's walkers against the toys, kept between ticks.
-var _toy_push := preload("dr_toy_push.gd").new()
+## What the course did to everybody, whose key went down, who walks into a toy: asked once a tick.
+var _watch := DrWatch.new()
+## A subclass's own toy push ([code]dr_toy_push.gd[/code]); null: gs-sim pushes.
+var _toy_push: RefCounted = null
 
 ## Guns lying about (`dr_weapon_layer.gd`), built on both ends, and the `sv_weapon_drop*` rules it runs under: bound by the module, REPLICATED.
 var weapon_layer: DrWeaponLayer = null
@@ -173,6 +176,8 @@ var mobile_rules: GSMobileRules = GSMobileRules.new()
 var body_rules: GSPlayerBodyRules = GSPlayerBodyRules.new()
 ## Lag-compensated hulls (`mp_solidplayers_unlag`): a `DrHullView`, set by a netcode bridge on both ends; null with no network, where nothing is lagged. Its rewind moves the bodies in `players`.
 var hull_view: RefCounted = null
+## Everybody's movement tick in one pass; made on the first one.
+var _rows: DrRows = null
 
 
 ## Runs [param work] (a mover's step, at [param tick]) against the hulls where the mover's own view drew them when the rules ask (mp_solidplayers_unlag), else as it is.
@@ -250,19 +255,11 @@ var _winner_name: String = ""
 ## Who was an activator last round, so the draw can pass them over.
 var _last_activators: Array[StringName] = []
 
-## player id -> `[trap index, tick]`: the last running trap whose reach they were in.
-var _credit: Dictionary = {}
-
 ## player id -> tick they become hurtable again, after arriving in the end arena.
 var _grace: Dictionary = {}
 
-## Bots: player id -> the route point they are heading for, their aim error, the tick a
-## runner entered the trap they are watching, and `[position, tick]` a second ago.
-var _bot_route: Dictionary = {}
-## Stand-in activators: player id -> [the trap they head for, the tick it was chosen].
-var _bot_goal: Dictionary = {}
-var _bot_watch: Dictionary = {}
-var _bot_stuck: Dictionary = {}
+## The tick the stand-ins' library was last told of.
+var _bots_begun := -1
 
 
 ## Players take a gun by walking over it: there is no use key to press at the end.

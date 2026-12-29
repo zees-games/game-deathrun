@@ -91,6 +91,20 @@ var _sampler: GSFpsSampler = null
 var _free_cam: GSSpectatorFreeCam = null
 var _roam_look: Vector2 = Vector2.ZERO
 
+## Fire, alt and reload, as the command carries them.
+var _stamp_buttons := PackedInt64Array([DrNetCommand.BUTTON_FIRE, DrNetCommand.BUTTON_ALT, DrNetCommand.BUTTON_RELOAD])
+
+## The per-frame input and camera loops, in gs-sim's `GSSimClientFrame`.
+var _client_frame: Object = _make_client_frame()
+
+
+static func _make_client_frame() -> Object:
+	var frame := GSNativeHooks.make(&"GSSimClientFrame", "the client sends no input and its cameras do not move")
+	if frame != null:
+		frame.call(&"setup", [GSFpsCommand, GSSpectatorFreeCam, GSCameraProbe])  # perf-lint: allow dynamic_call the library is optional
+	return frame
+
+
 ## The last [member DrPlayer.warps] this client re-aimed its mouse for.
 var _seen_warps: int = 0
 
@@ -100,6 +114,8 @@ var _fade: GSCameraFade = null
 
 ## How far above the player's feet the camera, or in third person the arm, is hung.
 var _rig_height: float = 0.0
+## gs-sim's camera on this client's own eyes (`GSSimEyeRig`), made on first use.
+var _eyes: RefCounted = null
 
 ## Held buttons, read once a tick rather than sampled from an event queue.
 var _firing: bool = false

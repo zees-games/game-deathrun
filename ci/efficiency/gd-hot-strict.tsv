@@ -2,13 +2,10 @@
 # Baselines only shrink: scripts/<gate> --update lowers or drops entries and refuses to add.
 game/dr_audio.gd::_gear_of::unported_gdscript	2
 game/dr_bot_table.gd::_write_walk::unported_gdscript	12
-game/dr_bot_table.gd::walks::unported_gdscript	1
 game/dr_catalogue.gd::holds::unported_gdscript	2
 game/dr_client.gd::_adopt::unported_gdscript	18
 game/dr_client_state.gd::_release_held::unported_gdscript	5
 game/dr_game.gd::_lay_out_course::unported_gdscript	16
-game/dr_game_bots.gd::_bot_arrivals::unported_gdscript	8
-game/dr_game_bots.gd::_walkway_shortcut::unported_gdscript	13
 game/dr_game_bots.gd::_world_mask::unported_gdscript	1
 game/dr_game_bots.gd::_world_space::unported_gdscript	2
 game/dr_game_state.gd::_start_map_ready::unported_gdscript	1

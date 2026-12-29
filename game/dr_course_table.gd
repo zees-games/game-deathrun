@@ -1,21 +1,26 @@
 extends "dr_course_world.gd"
 ## The course's traps, kill boxes, carriers, pads, finish and route, written once a build into gs-sim's tables
-## (`GSSimTraps`, `GSSimZones`) and asked there. No `class_name`; [code]dr_course.gd[/code] extends this and holds the
-## script each answer falls back to: without the library, or when a developer overrides one of a table's hooks.
+## (`GSSimTraps`, `GSSimZones`) and asked there. No `class_name`; [code]dr_course.gd[/code] extends this. A developer's script may
+## override a public answer (`lethal_at`, `carry`, `push_at`, `teleport_at`...) and call `super`; it is then asked instead.
 
 const DrCourseDoc := preload("dr_course_doc.gd")
 const DrNative := preload("dr_native.gd")
 
 const CHANNEL := "dr.course"
 
-const TRAP_HOOKS: PackedStringArray = ["lethal_at", "push_at", "carry", "transform_of", "part_transform", "_part_rest",
-	"extension", "duration", "_since", "_running", "trap_extension", "trap_running", "trap_zone", "_compute_trap_zone",
-	"_index_pieces", "_capsule_in_box", "_yaw_basis"]
-const ZONE_HOOKS: PackedStringArray = ["teleport_at", "in_finish", "_index_pieces", "_inside", "_yaw_basis"]
-const ROUTE_HOOKS: PackedStringArray = ["route_progress", "route", "along_route", "zone_progress"]
-## What placing the course's nodes and moving a player with them replace, with [constant TRAP_HOOKS].
-const POSE_HOOKS: PackedStringArray = ["pose_at_time", "_place", "_draw_trap", "is_telling", "trap_ready"]
-const MOVE_HOOKS: PackedStringArray = ["moves", "carried", "wind_at"]
+## The answers a developer's script may give instead. One that overrides one of a row is asked per player; the others
+## stay with gs-sim. `trap_zone`, `route` and `_part_rest` are read when the tables are written, whoever answers them.
+const WATCH_HOOKS: PackedStringArray = ["lethal_at", "trap_around", "in_finish"]
+const MOVE_HOOKS: PackedStringArray = ["moves", "carry", "push_at"]
+const PAD_HOOKS: PackedStringArray = ["teleport_at"]
+## [constant DrGame.RUNNERS]. Not read from there: DrGame preloads the course.
+const RUNNER_TEAM := 1
+## Steps the library takes whole: an override of one is reported, it is no longer asked.
+const MOVED: PackedStringArray = [
+	"_since", "trap_extension", "_running", "is_telling", "_index_pieces", "_capsule_in_box", "_inside", "ask_watch", "lethal_to",
+	"reach_of", "finishes", "wind_at", "carried", "_carried_by", "choose_trap", "sends", "along_route", "walkway_between",
+	"_forget_asked", "_is_asked", "_verified", "transform_of",
+]
 
 enum Zone { RUNNER_PAD, ACTIVATOR_PAD, FINISH }
 
@@ -24,16 +29,9 @@ const RUNNER_PADS: PackedInt32Array = [Zone.RUNNER_PAD]
 const ACTIVATOR_PADS: PackedInt32Array = [Zone.ACTIVATOR_PAD]
 ## The finish is asked about a player's middle.
 const FINISH_LIFT := Vector3(0.0, 0.9, 0.0)
-const NEVER := -2147483648
 const UNREAD := -2
 ## What a pad that is not there sends to.
 const NOWHERE: Array[Variant] = []
-
-static var native_course := true
-## Whether every native answer is asked of the script too: a difference is an error and the script's answer wins.
-static var course_verify := false
-static var course_checked := 0
-static var course_differ := 0
 
 ## Ticks a second, for turning a tick into the time every formula is written in.
 var tick_rate: int = 64
@@ -52,160 +50,72 @@ var fired: PackedInt32Array = PackedInt32Array()
 ## the third slot saying which. For the carry.
 var _by_collider: Dictionary = {} # perf-lint: allow untyped_array entries of two shapes
 
-## The tables (null: the script answers) and the pieces and traps they were written from.
+## The tables (null without a course) and the pieces and traps they were written from.
 var _trap_table: Variant = null
 var _zone_table: Variant = null
 var _route_table: Variant = null
 var _tables_for := Vector2i(-1, -1)
-## The course's nodes over the trap table (`GSSimCoursePose`), and which of its two answers no script overrides.
+## The course's nodes over the trap table (`GSSimCoursePose`).
 var _pose_table: Variant = null
-var _poses := false
-var _moves := false
+## Whether a developer's script answers what happens to a player, or how the course moves one.
+var _own_watch := false
+var _own_moves := false
+var _own_pads := false
 ## piece index -> its carrier in the trap table, or -1.
 var _movers := PackedInt32Array()
 var _has_wind := false
 ## Where each pad sends whoever is in it, as [method teleport_at] says it: the activators' pads, then the runners'.
 var _sent: Array[Array] = [[], []]
 var _zone_progress := PackedInt32Array()
-## Each trap's walkway point (-1: none), and how far along the walkway each point is. Read once a build.
+## Each trap's walkway point (-1: none). Read once a build.
 var _walkway_stops := PackedInt32Array()
-var _walkway_lengths := PackedFloat64Array()
-## The one player [method sends] asks about, reused.
+## The one player [method teleport_at] asks about, reused.
 var _pad_feet := PackedVector3Array([Vector3.ZERO])
 
-## The last [method ask_watch]: who stood where on which tick, and what the course did to them.
-var _asked_tick := NEVER
-var _asked_feet := PackedVector3Array()
-var _asked := PackedInt32Array()
-var _asked_finish := PackedInt32Array()
 
-
-# What dr_course.gd answers in script.
-func lethal_at(_feet: Vector3, _crouched: bool, _tick: int) -> int:
-	return -1
-
-
-func push_at(_feet: Vector3, _crouched: bool, _tick: int) -> Vector3:
-	return Vector3.ZERO
-
-
-func carry(_ground_id: int, _at: Vector3, _tick: int) -> Vector3:
-	return Vector3.ZERO
-
-
-func teleport_at(_feet: Vector3, _runner: bool = true) -> Array: # perf-lint: allow untyped_array the script's own answer
-	return NOWHERE
-
-
-func in_finish(_feet: Vector3) -> bool:
-	return false
-
-
-func route_progress(_point: Vector3) -> int:
-	return -1
-
-
-func trap_running(_index: int, _tick: int) -> bool:
-	return false
-
-
-func trap_zone(_index: int) -> AABB:
-	return AABB()
+## What kills somebody standing at [param feet] on [param tick]: a trap's index, `KILLED_BY_COURSE` for a pit, a pool or
+## a drop, or `KILLED_BY_NOTHING`.
+##
+## [b]A measurement, not a contact.[/b] Nothing that kills is solid: five samples up the capsule's own axis are asked
+## against each box (`GSSimTraps`), the same arithmetic on both ends.
+func lethal_at(feet: Vector3, crouched: bool, tick: int) -> int:
+	_write_tables()
+	return _trap_table.watch(PackedVector3Array([feet]), PackedByteArray([int(crouched)]), tick, fired,
+		maxi(tick_rate, 1))[0] if _trap_table != null else -1
 
 
 ## The first running trap whose zone holds somebody at [param feet], or -1.
 func trap_around(feet: Vector3, tick: int) -> int:
-	for index in range(traps.size()):
-		if trap_running(index, tick) and trap_zone(index).has_point(feet + Vector3(0.0, 0.5, 0.0)):
-			return index
-
-	return -1
-
-
-## Whether [method ask_watch] has a table to ask, so a caller need not gather everybody for nothing.
-func watches() -> bool:
 	_write_tables()
-	return _trap_table != null or _zone_table != null
+	return _trap_table.watch(PackedVector3Array([feet]), PackedByteArray([0]), tick, fired,
+		maxi(tick_rate, 1))[1] if _trap_table != null else -1
 
 
-## Asks what the course does to everybody on [param tick], for [method lethal_to], [method reach_of] and
-## [method finishes] to read by seat (a player's place in [param feet]).
-func ask_watch(feet: PackedVector3Array, crouched: PackedByteArray, tick: int) -> void:
+## Whether somebody standing at [param feet] is across the finish.
+func in_finish(feet: Vector3) -> bool:
 	_write_tables()
-	_asked_tick = tick
-	_asked_feet = feet
-	_asked = PackedInt32Array()
-	_asked_finish = PackedInt32Array()
-
-	if feet.is_empty():
-		return
-
-	if _trap_table != null:
-		_asked = _trap_table.watch(feet, crouched, tick, fired, maxi(tick_rate, 1))
-
-	if _zone_table != null:
-		_asked_finish = _zone_table.first_in(feet, FINISH_ZONE)
+	return _zone_table != null and _zone_table.first_in(PackedVector3Array([feet]), FINISH_ZONE)[0] >= 0
 
 
-## [method lethal_at] for the player in [param seat] of the last [method ask_watch].
-func lethal_to(seat: int, feet: Vector3, crouched: bool, tick: int) -> int:
-	if not _is_asked(seat, feet, tick) or _asked.is_empty():
-		return lethal_at(feet, crouched, tick)
-
-	var killer := _asked[seat * 2]
-	return _verified(&"lethal_at", [feet, crouched, tick], killer) if course_verify else killer # perf-lint: allow alloc course_verify only
-
-
-## [method trap_around] for that player.
-func reach_of(seat: int, feet: Vector3, tick: int) -> int:
-	if not _is_asked(seat, feet, tick) or _asked.is_empty():
-		return trap_around(feet, tick)
-
-	var near := _asked[seat * 2 + 1]
-	return _verified(&"trap_around", [feet, tick], near) if course_verify else near # perf-lint: allow alloc course_verify only
-
-
-## [method in_finish] for that player.
-func finishes(seat: int, feet: Vector3, tick: int) -> bool:
-	if not _is_asked(seat, feet, tick) or _asked_finish.is_empty():
-		return in_finish(feet)
-
-	var inside := _asked_finish[seat] >= 0
-	return _verified(&"in_finish", [feet], inside) if course_verify else inside # perf-lint: allow alloc course_verify only
-
-
-## [method push_at] through the table. One player's: it is asked inside their own tick and its replay.
-func wind_at(feet: Vector3, crouched: bool, tick: int) -> Vector3:
+## How far the wind moves somebody whose feet are at [param feet] during [param tick]: the sum of every running push
+## zone their capsule's middle is in, times one tick. A displacement, like [method carry], so it predicts.
+func push_at(feet: Vector3, crouched: bool, tick: int) -> Vector3:
 	_write_tables()
-
-	if _trap_table == null:
-		return push_at(feet, crouched, tick)
-
-	var blown := Vector3.ZERO
-
-	if _has_wind:
-		blown = _trap_table.push_at(feet, crouched, tick, fired, maxi(tick_rate, 1))
-
-	return _verified(&"push_at", [feet, crouched, tick], blown) if course_verify else blown # perf-lint: allow alloc course_verify only
+	return _trap_table.push_at(feet, crouched, tick, fired, maxi(tick_rate, 1)) if _has_wind else Vector3.ZERO
 
 
-## [method carry] through the table.
-func carried(ground_id: int, at: Vector3, tick: int) -> Vector3:
+## How far whatever [param ground_id] is moves a point at [param at] between [param tick] and the next one. Zero for
+## anything that does not move.
+##
+## [b]The exact displacement, not a velocity times a step.[/b] A point on a turning thing moves along an arc, and a
+## velocity taken at the start of the tick moves it along the tangent, off the turntable.
+func carry(ground_id: int, at: Vector3, tick: int) -> Vector3:
 	_write_tables()
+	var where: Array = _by_collider.get(ground_id, NOWHERE) # perf-lint: allow untyped_array _by_collider's entry
 
-	if _trap_table == null:
-		return carry(ground_id, at, tick)
+	if where.is_empty() or _trap_table == null:
+		return Vector3.ZERO
 
-	var found: Variant = _by_collider.get(ground_id)
-	var moved := Vector3.ZERO
-
-	if found != null:
-		moved = _carried_by(found, at, tick)
-
-	return _verified(&"carry", [ground_id, at, tick], moved) if course_verify else moved # perf-lint: allow alloc course_verify only
-
-
-func _carried_by(where: Array, at: Vector3, tick: int) -> Vector3: # perf-lint: allow untyped_array _by_collider's entry
 	var index := int(where[0])
 
 	if where.size() > 2:
@@ -217,101 +127,120 @@ func _carried_by(where: Array, at: Vector3, tick: int) -> Vector3: # perf-lint: 
 		if _movers[index] >= 0 and bool(pieces[index]["moving"]) else Vector3.ZERO
 
 
+## Where a teleport under [param feet] sends whoever is in it, as `[position, heading, keep]`, or an empty array when
+## they are in none. A solid pad takes feet within its footprint and between a little under its top and a metre over it;
+## a trigger volume (`solid` false) takes feet inside its box. `keep` says whether their velocity goes with them.
+## [param runner] picks the pads meant for that side.
+func teleport_at(feet: Vector3, runner: bool = true) -> Array: # perf-lint: allow untyped_array one pad's answer
+	_write_tables()
+	var pads: Array = _sent[int(runner)] # perf-lint: allow untyped_array one side's pads
+
+	if pads.is_empty():
+		return NOWHERE
+
+	_pad_feet[0] = feet
+	var pad: int = _zone_table.first_in(_pad_feet, RUNNER_PADS if runner else ACTIVATOR_PADS)[0]
+	return pads[pad] if pad >= 0 else NOWHERE
+
+
+## How far along the route [param point] is: the index of the nearest route point, or -1 for a course without a route.
+## Nearest by flat distance with height counted double, so a ledge above a point is not mistaken for the floor beside it.
+func route_progress(point: Vector3) -> int:
+	_write_tables()
+	return _route_table.progress(point) if _route_table != null else -1
+
+
+func trap_zone(_index: int) -> AABB:
+	return AABB()
+
+
+func route() -> Array: # perf-lint: allow untyped_array the course document's own
+	return NOWHERE
+
+
+## Asks [param watcher] (`GSSimDeathrunWatch`) what the course does to everybody on [param tick]: its rows. With an
+## answer of the course's own script, whoever that would decide about is left to it.
+func watch(watcher: Object, players: Dictionary, sides: Dictionary, tick: int) -> PackedInt32Array:
+	_write_tables()
+	return watcher.look(players, sides, _trap_table, _zone_table, fired, Vector2i(tick, maxi(tick_rate, 1)), kill_height(), _own_watch)
+
+
 ## Where a player with its feet at [param at] is once the floor it stands on ([param ground_id], 0 for none) and then
 ## the wind have moved it for [param tick].
 func moves(ground_id: int, at: Vector3, crouched: bool, tick: int) -> Vector3:
 	_write_tables()
 
-	if _moves and not course_verify:
-		return _pose_table.moved(ground_id, at, crouched, tick, fired, maxi(tick_rate, 1))
+	if not _own_moves:
+		return _pose_table.moved(ground_id, at, crouched, tick, fired, maxi(tick_rate, 1)) if _pose_table != null else at
 
-	if ground_id != 0:
-		var ridden := carried(ground_id, at, tick)
-
-		if ridden != Vector3.ZERO:
-			at += ridden
-
-	# Wind, in any mode: the same kind of exact displacement as the carry, so it predicts.
-	var blown := wind_at(at, crouched, tick)
-	return at + blown if blown != Vector3.ZERO else at
+	at += carry(ground_id, at, tick) if ground_id != 0 else Vector3.ZERO
+	return at + push_at(at, crouched, tick)
 
 
-## The trap of [param traps_ready] a stand-in activator should press, as [param bots] (`GSSimCourseBots`) chooses it:
-## -1 for none, [constant UNREAD] when the script has to answer.
-func choose_trap(bots: Variant, traps_ready: PackedInt32Array, arrive: PackedFloat64Array,
-		runners: PackedVector3Array, run_speed: float) -> int:
+## Whether a script of the course's own answers what moves or sends a player, so each has to be asked one at a time.
+func asks_moves() -> bool:
 	_write_tables()
-
-	if bots == null or course_verify or _trap_table == null or _route_table == null:
-		return UNREAD
-
-	return bots.choose_trap(_trap_table, _route_table, traps_ready, arrive, runners, run_speed)
+	return _own_moves or _own_pads
 
 
-## [method teleport_at] through the table.
-func sends(feet: Vector3, runner: bool) -> Array[Variant]:
+## What the course does to [param player] once it has moved for [param tick], by [param ticker] (`GSSimDeathrunTick`):
+## the carry and the wind, then a teleport pad.
+func after_player(ticker: Object, player: Object, tick: int) -> void:
+	if not asks_moves():
+		ticker.after(player, _pose_table, _zone_table, _sent, fired, Vector2i(tick, maxi(tick_rate, 1)))
+		return
+
+	var state: GSFpsState = player.controller.state
+
+	if not player.watching:
+		var ground := state.ground_id if state.mode == GSFpsState.Mode.GROUND else 0
+		state.position = moves(ground, state.position, state.is_crouched(), tick)
+		var sent := teleport_at(state.position, player.team == RUNNER_TEAM) if not player.at_end else NOWHERE
+
+		if not sent.is_empty():
+			player._go_through(state, sent)
+
+	ticker.stand(player)
+
+
+## [method after_player] for every row of [param on], in one call.
+func after_players(ticker: Object, players: Dictionary, ids: Array[StringName], on: PackedByteArray, tick: int) -> void:
 	_write_tables()
-
-	if _zone_table == null:
-		return teleport_at(feet, runner)
-
-	var pads: Array = _sent[int(runner)] # perf-lint: allow untyped_array one side's pads
-	var sent := NOWHERE
-
-	if not pads.is_empty():
-		var asked := RUNNER_PADS if runner else ACTIVATOR_PADS
-		_pad_feet[0] = feet
-		var pad: int = _zone_table.first_in(_pad_feet, asked)[0]
-		sent = pads[pad] if pad >= 0 else sent
-
-	return _verified(&"teleport_at", [feet, runner], sent) if course_verify else sent # perf-lint: allow alloc course_verify only
+	ticker.after_all(players, ids, on, _pose_table, _zone_table, _sent, fired, Vector2i(tick, maxi(tick_rate, 1)))
 
 
-## [method route_progress] through the table.
-func along_route(point: Vector3) -> int:
+## Tells [param drive] (`GSSimDeathrunDrive`) a tick's players, the traps as fired and the route.
+func begin_drive(drive: Object, players: Dictionary, sides: Dictionary, clock: Vector3i, rules: PackedFloat64Array,
+		mask: int, space: PhysicsDirectSpaceState3D) -> void:
 	_write_tables()
-
-	if _route_table == null:
-		return route_progress(point)
-
-	var nearest: int = _route_table.progress(point)
-	return _verified(&"route_progress", [point], nearest) if course_verify else nearest # perf-lint: allow alloc course_verify only
+	drive.begin(players, sides, _route_table, fired, clock, rules, mask, space)
 
 
-## How far along the route trap [param index]'s zone is, read once a build while the table answers.
+## Tells [param drive] the course as built: its walkway, and a row for each trap.
+func write_drive(drive: Object, points: PackedVector3Array, reach: PackedFloat64Array, buttons: PackedVector3Array,
+		stops: PackedInt32Array, zones: PackedVector3Array, progress: PackedInt32Array, touches: PackedByteArray,
+		seconds: PackedFloat64Array) -> void:
+	_write_tables()
+	drive.set_course(points, reach, buttons, stops, zones, progress, touches, seconds, _route_table)
+
+
+## How far along the route trap [param index]'s zone is, read once a build.
 func zone_progress(index: int) -> int:
 	_write_tables()
 
-	if _route_table == null or _trap_table == null:
-		return along_route(trap_zone(index).get_center())
-
 	if _zone_progress[index] == UNREAD:
-		_zone_progress[index] = along_route(trap_zone(index).get_center())
+		_zone_progress[index] = route_progress(trap_zone(index).get_center())
 
 	return _zone_progress[index]
 
 
-## The flat length of the walkway [param points] between two of its places, in either direction.
-func walkway_between(points: Array, from: int, to: int) -> float: # perf-lint: allow untyped_array the course document's own
-	if _walkway_lengths.size() != points.size():
-		_read_walkway(points)
-
-	return absf(_walkway_lengths[to] - _walkway_lengths[from])
-
-
+## Finds each trap's walkway point.
 func _read_walkway(points: Array) -> void: # perf-lint: allow untyped_array the course document's own
 	var by_button: Dictionary[String, int] = {} # perf-lint: allow alloc once a build
-	var total := 0.0
-	var last := Vector3.ZERO
-	_walkway_lengths.resize(points.size())
 
 	for i in range(points.size()):
 		var point: Dictionary = points[i] # perf-lint: allow untyped_array a row of the course document
-		var at: Vector3 = point["at"]
 		var button := str(point["button"]) # perf-lint: allow string_build once a build
-		total += Vector2(at.x - last.x, at.z - last.z).length() if i > 0 else 0.0
-		last = at
-		_walkway_lengths[i] = total
 
 		if not by_button.has(button):
 			by_button[button] = i
@@ -322,48 +251,21 @@ func _read_walkway(points: Array) -> void: # perf-lint: allow untyped_array the 
 		_walkway_stops[index] = by_button.get(str((traps[index]["spec"] as Dictionary)["id"]), -1) # perf-lint: allow string_build once a build
 
 
-## Drops the last [method ask_watch]: a press or a reset since then changes its answers.
-func _forget_asked() -> void:
-	_asked_tick = NEVER
-
-
 ## Drops the tables with the pieces they were written from.
 func _forget_tables() -> void:
-	_forget_asked()
 	_trap_table = null
 	_zone_table = null
 	_route_table = null
 	_pose_table = null
-	_poses = false
-	_moves = false
+	_has_wind = false
+	_sent = [[], []]
 	_tables_for = Vector2i(-1, -1)
 	_walkway_stops = PackedInt32Array()
-	_walkway_lengths = PackedFloat64Array()
-
-	# Whoever poses next starts from nothing: the table and the script each remember only their own last pose.
-	for trap in traps:
-		trap["settled_on"] = -2
-		var _posed := trap.erase("pose_key")
-
-
-func _is_asked(seat: int, feet: Vector3, tick: int) -> bool:
-	return tick == _asked_tick and seat < _asked_feet.size() and _asked_feet[seat] == feet
-
-
-func _verified(method: StringName, given: Array[Variant], native: Variant) -> Variant:
-	var script: Variant = callv(method, given) # perf-lint: allow dynamic_call course_verify only
-	course_checked += 1
-
-	if script != native:
-		course_differ += 1
-		push_error("DrCourse.%s: native %s, script %s for %s" % [method, native, script, given]) # perf-lint: allow string_build a failed check, course_verify only
-
-	return script
 
 
 ## Writes the tables for the course as built, once: again after [method clear] or when the pieces change count.
 func _write_tables() -> void:
-	var built_from := Vector2i(pieces.size(), traps.size()) if native_course else Vector2i(-2, -2)
+	var built_from := Vector2i(pieces.size(), traps.size())
 
 	if _tables_for == built_from:
 		return
@@ -371,27 +273,20 @@ func _write_tables() -> void:
 	_forget_tables()
 	_tables_for = built_from
 
-	if native_course and not doc.is_empty():
+	if not doc.is_empty():
 		_build_tables()
 
 
 func _build_tables() -> void:
-	if GSSim.has(&"traps"):
-		if not DrNative.overridden(self, "dr_course.gd", TRAP_HOOKS, "course traps"):
-			_trap_table = _make_trap_table()
-		if not DrNative.overridden(self, "dr_course.gd", ROUTE_HOOKS, "course route"):
-			_route_table = _make_route_table()
-
-	if GSSim.has(&"zones") and not DrNative.overridden(self, "dr_course.gd", ZONE_HOOKS, "course zones"):
-		_zone_table = _make_zone_table()
-
-	if _trap_table != null and GSSim.has(&"deathrun"):
-		_poses = not DrNative.overridden(self, "dr_course.gd", POSE_HOOKS, "course poses")
-		_moves = not DrNative.overridden(self, "dr_course.gd", MOVE_HOOKS, "course carry")
-		_pose_table = _make_pose_table() if _poses or _moves else null
-
-	GSLog.debug(CHANNEL, "native tables", {
-		"poses": _poses, "moves": _moves, "traps": _trap_table != null, "route": _route_table != null, "zones": _zone_table != null})
+	_own_watch = DrNative.overridden(self, "dr_course.gd", WATCH_HOOKS, "course traps")
+	_own_moves = DrNative.overridden(self, "dr_course.gd", MOVE_HOOKS, "course carry")
+	_own_pads = DrNative.overridden(self, "dr_course.gd", PAD_HOOKS, "teleport pads")
+	GSNativeHooks.moved(self, GSNativeHooks.stock(self, "dr_course.gd"), MOVED, "course traps",
+		"lethal_at, trap_around, in_finish, moves, carry, push_at, trap_zone or _part_rest")
+	_trap_table = _make_trap_table()
+	_route_table = _make_route_table()
+	_zone_table = _make_zone_table()
+	_pose_table = _make_pose_table()
 
 
 func _make_trap_table() -> Variant:
@@ -489,7 +384,7 @@ func _make_route_table() -> Variant:
 	var table: Variant = ClassDB.instantiate(&"GSSimTraps")
 	var points := PackedVector3Array()
 
-	for point: Dictionary in doc.get("route", []): # perf-lint: allow untyped_array an entry of the course document
+	for point: Dictionary in route(): # perf-lint: allow untyped_array an entry of the course document
 		points.append(point["at"])
 
 	table.set_route(points)

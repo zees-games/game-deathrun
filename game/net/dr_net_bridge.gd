@@ -387,6 +387,9 @@ func _on_world_rebuilt() -> void:
 ## The course's toys on the wire, one behaviour per toy in toy order, and the TOYS event that names
 ## their net ids (kept for a joiner).
 var _toy_nets: Array = []
+
+## The server's: the toys [method DrToyNet.mirror] reads into their nets in one call a tick.
+var _toy_pull: Array = []
 var _toys_body: PackedByteArray = PackedByteArray()
 
 ## Client: which map the last TOYS was for. Its mirrors are registered at once and handed their
@@ -427,8 +430,6 @@ func _toy_entity(toy: GSPropBody, parent: Node, net_id: int) -> DrToyNet:
 		parent.add_child(holder)
 	var at: Node = holder if holder != null else toy
 	at.add_child(behaviour)
-	if net.is_server:
-		behaviour.pull()
 	var identity := GSNetIdentity.new()
 	identity.name = "Identity"
 	identity.owner_peer_id = 0
@@ -445,6 +446,11 @@ func _toy_entity(toy: GSPropBody, parent: Node, net_id: int) -> DrToyNet:
 			parent.remove_child(holder)
 			holder.queue_free()
 		return null
+	if net.is_server:
+		behaviour.pull()
+		# One that steps itself sets its own fields, and gs-net calls it.
+		if not DrNative.overridden(behaviour, "dr_toy_net.gd", ["_net_simulate"], "toy pulling"):
+			_toy_pull.append(behaviour)
 	_toy_nets.append(behaviour)
 	return behaviour
 
@@ -470,6 +476,7 @@ func _release_toys() -> void:
 			_toy_holder.remove_child(at)
 			at.queue_free()
 	_toy_nets.clear()
+	_toy_pull.clear()
 
 
 ## Client, on TOYS: a mirror for every id at once, under the holder, whether this end's toys
@@ -572,28 +579,10 @@ func announce_armed(player_id: StringName, weapon_id: StringName) -> void:
 # --- Server: the tick ------------------------------------------------------
 
 func server_tick(tick: int) -> void:
-	_tick = tick
-	_game_ticked_for = -1
+	var native := DrSeatWire.match_net()
 
-	if net != null:
-		_in_server_tick = true
-		net.server_tick(tick)
-		_in_server_tick = false
-
-		for net_id in _unregistered_in_tick:
-			if not net.registry.has(net_id):
-				net.history.forget(net_id)
-
-		_unregistered_in_tick.clear()
-
-	# Belt and braces: `net.server_tick` drives the entities, and the first player behaviour
-	# through calls `ensure_game_ticked`. A server with nobody on it has no behaviours at
-	# all, and a world that only ticked when somebody was connected is a server whose round
-	# clock stops between players — which looks like the server having hung.
-	ensure_game_ticked(tick)
-
-	if tick % CLOCK_EVERY == 0:
-		_broadcast(DrEvents.Kind.CLOCK, _clock_body())
+	if native != null:
+		native.call(&"server_tick", self, tick, CLOCK_EVERY, DrEvents.Kind.CLOCK)  # perf-lint: allow dynamic_call the library is optional
 
 
 func _clock_body() -> PackedByteArray:
@@ -609,132 +598,30 @@ func _clock_body() -> PackedByteArray:
 
 
 func ensure_game_ticked(tick: int) -> void:
-	if _game_ticked_for == tick or game == null:
-		return
+	var native := DrSeatWire.match_net()
 
-	_game_ticked_for = tick
-
-	for session_id in _behaviours:
-		var behaviour: DrPlayerNet = _behaviours[session_id]
-
-		# Only what a peer sent. A bot has no peer and is driven by the game itself, and an
-		# empty command applied over the top of that would stand it still.
-		if behaviour.player != null and behaviour.identity != null \
-				and behaviour.identity.owner_peer_id > 0:
-			behaviour.player.controller.apply_command(behaviour.last_move.duplicate_command())
-			behaviour.player.wanted_slot = behaviour.last_slot
-			behaviour.player.wants_use = behaviour.last_use
-			behaviour.player.aiming = behaviour.last_aim
-
-	game.tick_once(tick)
-
-	# Every player's feet after this tick, for the next ticks' rewinds.
-	game.hull_view.record(tick)
-
-	# The toys where the physics left them, before the snapshot.
-	for behaviour: DrToyNet in _toy_nets:
-		behaviour.pull()
+	if native != null:
+		native.call(&"ensure_ticked", self, tick)  # perf-lint: allow dynamic_call the library is optional
 
 # --- The client tick -------------------------------------------------------
 
 func client_tick(tick: int, command: GSFpsCommand, slot: int = 0, use: bool = false, aim: bool = false) -> void:
-	if net == null or net.is_server or game == null:
-		return
+	var native := DrSeatWire.match_net()
 
-	_tick = tick
-
-	var packet := DrNetCommand.new()
-	packet.tick = tick
-	packet.delta = net.clock.tick_duration()
-	packet.move = command if command != null else GSFpsCommand.new()
-	packet.slot = slot
-	packet.use = use
-	packet.aim = aim
-
-	game.hull_view.fill(packet, tick, _behaviours.get(local_player_id))
-
-	# Into the local history BEFORE predicting: reconciliation replays it.
-	net.local_inputs().push(packet)
-
-	# The behaviour simulates from `last_move` on a fresh tick and on a replayed one alike —
-	# the predictor's replay sets it through `_net_apply_input`, and this is the fresh tick's
-	# equivalent.
-	var mine: DrPlayerNet = _behaviours.get(local_player_id)
-
-	if mine != null:
-		mine.last_move = packet.move
-		mine.last_slot = slot
-		mine.last_use = use
-		mine.last_aim = aim
-
-		if mine.player != null:
-			mine.player.wanted_slot = slot
-			mine.player.aiming = aim
-
-	if link != null:
-		var payload := net.encode_ack()
-		var writer := GSNetWriter.new()
-		GSNetInput.write_batch(writer, _input_copies(packet))
-		payload.append_array(writer.to_bytes())
-		link.send_input(payload)
-
-	# One predicted player, and nothing else: everybody else is drawn from snapshots, and the
-	# course is posed by the predicted player's own controller at each tick it simulates.
-	if _client_ticked_for != tick:
-		_client_ticked_for = tick
-
-		# Through the predictor, which remembers each tick: a snapshot can only skip its replay when the
-		# tick it describes was remembered.
-		net.predict_tick(tick, packet)
-
-		# The clock a client shows, advanced between the twice-a-second messages that
-		# correct it. Without this the round timer ticks in half-second steps.
-		game.phase_elapsed += net.clock.tick_duration()
-
-		if game.phase == game.Phase.RUN or game.phase == game.Phase.SHOWDOWN:
-			game.run_elapsed += net.clock.tick_duration()
+	if native != null and game != null:
+		var running := PackedInt64Array([game.Phase.RUN, game.Phase.SHOWDOWN])
+		native.call(&"client_tick", self, tick, command if command != null else GSFpsCommand.new(), INPUT_COPIES, [slot, use, aim], running)  # perf-lint: allow dynamic_call the library is optional
 
 
 # --- Receiving -------------------------------------------------------------
 
-## [param packet] and the commands before it from the local replay history, oldest first,
-## for one input packet. See [constant INPUT_COPIES].
-func _input_copies(packet: GSNetInput) -> Array:
-	var batch: Array = Array(net.local_inputs().recent(INPUT_COPIES, packet.tick - 1))
-	batch = batch.slice(maxi(0, batch.size() - (INPUT_COPIES - 1)))
-	batch.append(packet)
-	return batch
-
-
 func receive_input(peer_id: int, payload: PackedByteArray) -> GSResult:
-	if net == null or not net.is_server:
-		return GSResult.fail(GSError.CODE_FORBIDDEN, "Only the server takes input.")
+	var native := DrSeatWire.match_net()
 
-	if not _player_of_peer.has(peer_id):
-		return GSResult.fail(GSError.CODE_FORBIDDEN, "That peer has no player.")
+	if native == null:
+		return GSResult.fail(GSError.CODE_FORBIDDEN, "No native match code.")
 
-	if payload.size() <= ACK_BYTES:
-		return GSResult.fail(GSError.CODE_PARSE, "Input packet is too short.")
-
-	net.receive_ack_payload(peer_id, payload.slice(0, ACK_BYTES))
-
-	# A batch: this tick's command and the ones before it (see [constant INPUT_COPIES]).
-	# Copies of ticks already simulated are skipped rather than pushed, or each would count
-	# as a late input; the packet's own tick is always pushed, so a late one still counts.
-	var batch := GSNetInput.read_batch(
-		GSNetReader.new(payload.slice(ACK_BYTES)),
-		func() -> GSNetInput: return DrNetCommand.new()
-	)
-	if batch.is_empty():
-		return GSResult.fail(GSError.CODE_PARSE, "Input packet carries no command.")
-	var buffer := net.input_buffer_for(peer_id)
-	var newest := batch[batch.size() - 1]
-	var pushed := GSResult.success(false)
-	for input in batch:
-		if input != newest and input.tick <= buffer.last_consumed_tick():
-			continue
-		pushed = buffer.push(input)
-	return pushed
+	return native.call(&"receive_input", net, _player_of_peer, peer_id, payload, ACK_BYTES)  # perf-lint: allow dynamic_call the library is optional
 
 
 ## Text for one player: a refusal, a rate limit, a command's reply.

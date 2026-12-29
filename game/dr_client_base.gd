@@ -305,8 +305,13 @@ func _present_effects(delta: float) -> void:
 # Watching, once out
 
 
-## Everybody's figure of one frame, posed in one native call at the end of [method present_frame].
+## Handed to a player class with its own `present_body`; the others are posed from the native call's own lists.
 static var _figures := GSHumanoidFigureBatch.new()
+
+static var _draw: Object = GSNativeHooks.make(&"GSSimDeathrunDraw", "nobody is drawn")
+
+## Nobody's side, the runners' and the activators' (`DrGame.side_colour`).
+static var _colours := PackedColorArray()
 
 
 ## Everything a frame draws that a tick does not: the netcode's interpolation, every player's body,
@@ -332,49 +337,30 @@ static func present_frame(
 	if own != null and own.controller != null:
 		own.controller.set(&"render_clock", p_net.clock if networked else null)
 
-	if p_game == null:
+	if p_game == null or _draw == null:
 		return 0
 
-	var shown := 0
+	if _colours.is_empty():
+		_colours = PackedColorArray([Color(0.7, 0.7, 0.7), DrGame.TEAM_COLOURS[0], DrGame.TEAM_COLOURS[1]])
 
-	for key: StringName in p_game.players:
-		var body: DrPlayer = p_game.players[key]
+	# A runner does not see the activators behind the walls, except in the showdown, where they are fighting.
+	var unseen := 0
+	if (
+		not p_game.config.activators_seen and own != null and p_game.phase != DrGame.Phase.SHOWDOWN
+		and p_game.team_of(own.player_id) == DrGame.RUNNERS
+	):
+		unseen = DrGame.ACTIVATORS
 
-		if body == null or not is_instance_valid(body) or not body.is_inside_tree():
-			continue
-
-		var mine := body == own
-		var at := drawn_position(body, networked and not mine)
-		var colour := p_game.side_colour(p_game.team_of(key))
-
-		# A runner does not see the activators behind the walls, except in the showdown,
-		# where they are fighting. Drawn as though it were the camera's own body: not at all.
-		var unseen := (
-			not p_game.config.activators_seen and own != null and not mine
-			and p_game.team_of(own.player_id) == DrGame.RUNNERS
-			and p_game.team_of(key) == DrGame.ACTIVATORS
-			and p_game.phase != DrGame.Phase.SHOWDOWN
-		)
-
-		# And whoever a spectator is looking out of: a camera inside somebody's head draws the
-		# inside of their head.
-		if body.present_body((mine and first_person) or body == watched or unseen, at, colour, _figures):
-			shown += 1
-
-		# Every player's beacon, this client's own included — somebody who has been beaconed
-		# sees their ring and hears their ping too. After the interpolation, so a ring is
-		# placed where this frame draws them rather than where the last one did.
-		var _pinged := body.present_beacon(delta, at, mine)
-
+	var drawn: Array = _draw.call(
+		&"present", p_game, p_game.players, own, watched, _figures, _colours, unseen, first_person, networked, delta
+	)
+	GSHumanoidFigureBatch.animate_all(drawn[1], drawn[2], drawn[3])
 	var _posed := _figures.flush()
-	return shown
+	return drawn[0]
 
 
 ## Where this frame draws [param body]. A [param remote] player is placed by the interpolator (its
 ## controller never ticks here); a player this process simulates blends its last two ticks via
 ## `render_state`, which the camera uses too.
 static func drawn_position(body: DrPlayer, remote: bool) -> Vector3:
-	if remote or body.controller == null:
-		return body.global_position
-
-	return body.controller.render_state().position
+	return _draw.call(&"drawn_position", body, remote) if _draw != null else body.global_position

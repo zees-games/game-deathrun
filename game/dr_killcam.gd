@@ -1,11 +1,9 @@
 extends Node
 
-const DrPlayer := preload("dr_player.gd")
 const DrWeaponIcons := preload("dr_weapon_icons.gd")
 
 ## The client's killcam: frames go into [GSKillcamBuffer], decisive moments are noted, and a round ending on one is replayed by [GSKillcam]. Length is `mp_killcam_time`; 0 skips to [signal over].
 
-const KillPov := preload("dr_kill_pov.gd")
 
 const CHANNEL := "deathrun.killcam"
 
@@ -15,14 +13,15 @@ const SKIP_ACTIONS: PackedStringArray = ["gs_fps_jump", "ui_cancel"]
 ## The killcam is over (or never began); the end-of-round flow goes on from here.
 signal over(skipped: bool)
 
-## Every DrPlayer to record, this frame.
+## `func() -> Dictionary`: the players by id, all of them recorded each drawn frame.
 var players_fn: Callable = Callable()
 
 ## `func(key: StringName) -> DrPlayer` or null.
 var player_for_fn: Callable = Callable()
 
-## `func(p: DrPlayer) -> Vector3`: where this frame draws the player's feet.
-var feet_fn: Callable = Callable()
+## `func() -> DrPlayer`: the player this client predicts while it is connected, or null when
+## everybody is simulated here.
+var own_fn: Callable = Callable()
 
 ## `func(p: DrPlayer) -> Color`: the colour of the player's side.
 var colour_fn: Callable = func(_p: Node) -> Color: return Color.WHITE
@@ -58,6 +57,7 @@ var _framing: GSKillcamFraming = null
 var _base_fov: float = 75.0
 var _touched: Dictionary = {}
 var _hidden: Dictionary = {}
+var _replay: Object = GSNativeHooks.make(&"GSSimRoundReplay", "the round's killcam")
 
 
 func _ready() -> void:
@@ -135,26 +135,10 @@ func _player(key: StringName) -> Node:
 
 
 func _record() -> void:
-	if not players_fn.is_valid():
+	if _replay == null or not players_fn.is_valid():
 		return
-	var shot := {}
-	for p: Node in players_fn.call():
-		var row := _state_of(p)
-		if not row.is_empty():
-			shot[String(p.get(&"player_id"))] = row
-	var _kept := buffer.push_frame(now_fn.call(), shot)
-
-
-# [feet, yaw, pitch, alive, ground speed]: where the body was drawn, not where the tick put it.
-func _state_of(p: Node) -> Array:
-	var controller: Object = p.get(&"controller")
-	if controller == null or not feet_fn.is_valid():
-		return []
-	var st: GSFpsState = controller.get(&"state")
-	var speed := Vector2(st.velocity.x, st.velocity.z).length()
-	var row: Array = [feet_fn.call(p), st.yaw, st.pitch, bool(p.call(&"is_alive")), speed]
-	row.append_array(KillPov.aux_of(p))
-	return row
+	var own: Variant = own_fn.call() if own_fn.is_valid() else null
+	var _kept := buffer.push_frame(now_fn.call(), _replay.call(&"record", players_fn.call(), own, own != null, 0))
 
 
 func _on_started(_kill: Dictionary) -> void:
@@ -174,64 +158,30 @@ func _on_started(_kill: Dictionary) -> void:
 
 
 func _apply(s: Dictionary) -> void:
-	var a: Dictionary = s["a"]
-	var b: Dictionary = s["b"]
-	var alpha: float = s["alpha"]
-	var subject := String(killcam.kill()["data"].get("subject", ""))
-	var victim := String(killcam.kill()["data"].get("victim", ""))
+	if _replay == null or not players_fn.is_valid():
+		return
+	var kill: Dictionary = killcam.kill()["data"]
 	var behind := int(camera_mode_fn.call()) == GSKillViewRules.Camera.BEHIND
-	var eye := Transform3D.IDENTITY
-	var target: Variant = null
-	var seen := false
-	var aux := PackedFloat32Array()
 	if not camera.current:
 		camera.make_current()
-	for id: Variant in b:
-		var p := _player(StringName(String(id)))
-		if p == null:
-			continue
-		var rb: Array = b[id]
-		var ra: Array = a.get(id, rb)
-		var feet: Vector3 = (ra[0] as Vector3).lerp(rb[0], alpha)
-		var yaw := rad_to_deg(lerp_angle(deg_to_rad(ra[1]), deg_to_rad(rb[1]), alpha))
-		var pitch := lerpf(ra[2], rb[2], alpha)
-		var alive: bool = rb[3] if alpha >= 0.5 else ra[3]
-		if String(id) == subject:
-			eye = Transform3D(Basis.from_euler(Vector3(deg_to_rad(pitch), deg_to_rad(yaw), 0.0)), feet + Vector3(0.0, DrPlayer.EYE_HEIGHT, 0.0))
-			seen = true
-			aux = PackedFloat32Array(rb.slice(5))
-			# Behind the killer its own body is in shot, so it is drawn.
-			_place_body(p, feet, yaw, behind, pitch if behind else 0.0, lerpf(ra[4], rb[4], alpha) if behind else 0.0)
-		else:
-			if victim != "" and String(p.get(&"display_name")) == victim:
-				target = feet + Vector3(0.0, 1.2, 0.0)
-			_place_body(p, feet, yaw, alive, pitch, lerpf(ra[4], rb[4], alpha))
-	if seen:
+	var seen: Dictionary = _replay.call(&"pose", players_fn.call(), s, String(kill.get("subject", "")),
+			String(kill.get("victim", "")), behind, _touched, {}, _build_body, 0)
+	var posed: Array = seen["posed"]
+	GSHumanoidFigureBatch.animate_all(posed[1], posed[2], posed[3])
+	if seen["eye"] != null:
 		if _framing == null:
 			_framing = GSKillcamFraming.new(camera.get_world_3d() if is_inside_tree() else null, world_mask)
 		_framing.probe.collision_mask = world_mask
-		var v := _framing.place(int(camera_mode_fn.call()), eye, _base_fov, target, get_process_delta_time())
+		var v := _framing.place(int(camera_mode_fn.call()), seen["eye"], _base_fov, seen["target"], get_process_delta_time())
 		camera.global_transform = v["transform"]
 		camera.fov = v["fov"]
 		if present_fn.is_valid():
-			present_fn.call({"camera": camera, "aux": aux, "fov": camera.fov, "behind": behind})
+			present_fn.call({"camera": camera, "aux": seen["aux"], "fov": camera.fov, "behind": behind})
 
 
-func _place_body(p: Node, feet: Vector3, yaw: float, shown: bool, pitch: float, speed: float) -> void:
-	var figure: Node3D = p.get(&"figure")
-	if figure == null and shown:
-		# Builds the figure the way a normal frame would, then this frame's pose overrides it.
-		var _built: Variant = p.call(&"present_body", false, feet, colour_fn.call(p))
-		figure = p.get(&"figure")
-	if figure == null:
-		return
-	if not _touched.has(p):
-		_touched[p] = [figure.transform, figure.visible]
-	figure.visible = shown
-	if not shown:
-		return
-	figure.call(&"set_motion", {"on_floor": true, "aim": deg_to_rad(pitch)})
-	figure.call(&"pose", feet, deg_to_rad(yaw), speed)
+# Builds the figure the way a normal frame would; the replayed pose then goes over it.
+func _build_body(p: Node, feet: Vector3) -> void:
+	var _built: Variant = p.call(&"present_body", false, feet, colour_fn.call(p))
 
 
 func _on_finished(skipped: bool) -> void:

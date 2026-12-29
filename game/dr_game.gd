@@ -423,6 +423,7 @@ func add_player(
 	health.died.connect(func(damage: GSDamage) -> void: _on_player_died(player, damage))
 
 	players[player_id] = player
+	_reseat_rows()
 	sides[player_id] = side
 
 	if match_node != null:
@@ -526,13 +527,14 @@ func remove_player(player_id: StringName) -> void:
 		match_node.remove_player(String(player_id))
 
 	players.erase(player_id)
+	_reseat_rows()
 	sides.erase(player_id)
 	_last_activators.erase(player_id)
 
-	for table in [_bot_route, _bot_walk, _bot_goal, _bot_hands, _bot_watch, _bot_stuck, _bot_settle, _credit, _grace]:
-		(table as Dictionary).erase(player_id)
+	var _ungraced := _grace.erase(player_id)
 
 	_bot_native().forget(player)
+	_watch.forget(player)
 	player.queue_free()
 
 	if spectate != null:
@@ -570,11 +572,8 @@ func side_colour(side: int) -> Color:
 
 func players_on(side: int) -> Array[DrPlayer]:
 	var out: Array[DrPlayer] = []
-
-	for id: StringName in players:
-		if int(sides.get(id, 0)) == side:
-			out.append(players[id])
-
+	if _who != null:
+		out.assign(_who.on(players, sides, side))
 	return out
 
 
@@ -592,13 +591,7 @@ func alive_on(side: int) -> int:
 		if side == ACTIVATORS and remote_activators >= 0:
 			return remote_activators
 
-	var total := 0
-
-	for player in players_on(side):
-		if player.is_alive() and not player.watching:
-			total += 1
-
-	return total
+	return _who.up_on(players, sides, side) if _who != null else 0
 
 
 func finished_count() -> int:
@@ -658,9 +651,9 @@ func _on_round_started(number: int) -> void:
 	_finish_count = 0
 	run_elapsed = 0.0
 	pressed_by.clear()
-	_credit.clear()
+	_watch.clear()
 	_grace.clear()
-	_bot_watch.clear()
+	_bot_native().forget_seen()
 
 	_draw_sides()
 	_place_everybody()
@@ -981,8 +974,8 @@ func _place_everybody() -> void:
 			runners += 1
 
 		player.place_at(spot[0], spot[1])
-		_bot_route[player.player_id] = 0
-		_bot_walk[player.player_id] = -1
+		_bot_native().set_goal(player, 0)
+		_bot_native().set_here(player, -1)
 
 		if spectate != null:
 			spectate.spawned(String(player.player_id))
@@ -1002,49 +995,10 @@ func _set_phase(to: int) -> void:
 	GSLog.debug(CHANNEL, "the round changed phase", {"phase": Phase.keys()[to]})
 
 
-## The clock, and every decision it makes.
-func _advance_phase(delta: float) -> void:
-	if phase == Phase.IDLE:
-		return
-
-	phase_elapsed += delta
-
-	match phase:
-		Phase.COUNTDOWN:
-			if phase_elapsed >= config.countdown_seconds:
-				run_elapsed = 0.0
-				_set_phase(Phase.RUN)
-		Phase.RUN, Phase.SHOWDOWN:
-			run_elapsed += delta
-			_check_round()
-
-
 ## The round's own clock: the document's, under the server's ceiling.
 func round_limit() -> float:
 	var asked := float(course_doc.get("round_seconds", 0.0)) if not start_changes.has("dr_round_seconds") else 0.0
 	return minf(asked, config.round_seconds) if asked > 0.0 else config.round_seconds
-
-
-## Last side standing, or the clock.
-func _check_round() -> void:
-	var runners := alive_on(RUNNERS)
-	var activators := alive_on(ACTIVATORS)
-
-	if runners == 0 and activators == 0:
-		_decide(0, "nobody is left")
-	elif runners == 0:
-		_decide(ACTIVATORS, "the traps got everybody")
-	elif activators == 0:
-		_decide(RUNNERS, "the runners got the activator" if players_on(ACTIVATORS).size() <= 1 \
-			else "the runners got the activators")
-	elif run_elapsed >= round_limit():
-		match config.timeout_winner:
-			RUNNERS:
-				_decide(RUNNERS, "time: the runners held out")
-			ACTIVATORS:
-				_decide(ACTIVATORS, "time: nobody got to the end")
-			_:
-				_decide(0, "time")
 
 
 func _decide(winner: int, why: String) -> void:
@@ -1071,25 +1025,20 @@ func _decide(winner: int, why: String) -> void:
 ## every input packet, and a press sent as a reliable request would arrive a round trip after
 ## the key, which on a trap is a runner who was in it and now is not.
 func _advance_buttons() -> void:
-	for id: StringName in players:
-		var player: DrPlayer = players[id]
-		var pressed := player.wants_use and not bool(player.get_meta(&"use_held", false))
-		player.set_meta(&"use_held", player.wants_use)
+	var pressing := _watch.presses(players, sides)
 
-		if not pressed:
-			continue
+	if pressing.is_empty():
+		return
 
-		if int(sides.get(id, 0)) != ACTIVATORS or not player.is_alive() or player.watching \
-				or player.at_end:
-			continue
+	var ids := players.keys()
 
+	for seat in pressing:
+		var player: DrPlayer = players[ids[seat]]
 		var index := stage.button_for(player.eye_position(), player.aim_direction(),
 			config.button_reach, config.button_cone)
 
-		if index < 0:
-			continue
-
-		var _fired := press(index, id)
+		if index >= 0:
+			var _fired := press(index, ids[seat])
 
 
 ## Fires trap [param index] for [param by], now, if it can be. What a button does, and what a
@@ -1138,80 +1087,83 @@ func _watch_course() -> void:
 	if stage == null or stage.doc.is_empty() or phase == Phase.IDLE:
 		return
 
-	_ask_course()
-	_watch_seat = -1
+	var seen := _watch.look(stage, players, sides, _tick)
 
-	for id: StringName in players:
-		var player: DrPlayer = players[id]
-		_watch_seat += 1
+	if seen.is_empty():
+		return
 
+	var ids := players.keys()
+
+	for row in range(0, seen.size(), DrWatch.STRIDE):
 		# A death can decide the round, and gs-match can end it inside the call: nothing after
 		# that is this round's.
 		if phase == Phase.IDLE:
 			return
 
-		if not player.is_alive() or player.watching:
-			continue
+		var id: StringName = ids[seen[row]]
+		var player: DrPlayer = players.get(id)
 
-		var feet := player.controller.state.position
-
-		if feet.y < stage.kill_height():
-			_kill(player, _credited(id), DIED_FELL)
-			continue
-
-		if player.at_end:
-			continue
-
-		# A teleport already moved them, inside their own tick (DrPlayer._after_tick: the same on
-		# a predicting client); what is left for the server is a stand-in, which carries on from
-		# the route point nearest where it landed.
-		if player.teleported:
-			player.teleported = false
-			var as_runner := int(sides.get(id, 0)) == RUNNERS
-
-			if player.is_bot and as_runner:
-				_bot_route[player.player_id] = _route_after(feet, int(_bot_route.get(player.player_id, 0)))
-			elif player.is_bot:
-				_bot_walk[player.player_id] = _walk_after(feet, int(_bot_walk.get(player.player_id, -1)))
-
-			continue
-
-		_note_reach(id, feet)
-
-		var lethal := stage.lethal_to(_watch_seat, feet, player.controller.state.is_crouched(), _tick)
-
-		if lethal >= 0:
-			_kill(player, lethal, DIED_TRAP)
-			continue
-
-		if lethal == DrCourse.KILLED_BY_COURSE:
-			_kill(player, _credited(id), DIED_PIT)
-			continue
-
-		if int(sides.get(id, 0)) == RUNNERS and stage.finishes(_watch_seat, feet, _tick) \
-				and (phase == Phase.RUN or phase == Phase.SHOWDOWN):
-			_finish(player)
+		if player != null and player.is_alive() and not player.watching:
+			_saw(id, player, seen[row + 1], seen[row + 2])
 
 
-## Remembers the running trap somebody is in the reach of, for `credit_seconds`.
-func _note_reach(id: StringName, feet: Vector3) -> void:
-	var index := stage.reach_of(_watch_seat, feet, _tick)
+## Acts on one thing the course did to [param player]; [param value] is the trap that killed them.
+func _saw(id: StringName, player: DrPlayer, what: int, value: int) -> void:
+	match what:
+		DrWatch.Seen.FELL:
+			_kill(player, _credited(player), DIED_FELL)
+		DrWatch.Seen.SENT:
+			_was_sent(id, player)
+		DrWatch.Seen.TRAP:
+			_kill(player, value, DIED_TRAP)
+		DrWatch.Seen.PIT:
+			_kill(player, _credited(player), DIED_PIT)
+		DrWatch.Seen.FINISH:
+			if phase == Phase.RUN or phase == Phase.SHOWDOWN:
+				_finish(player)
+		DrWatch.Seen.ASK:
+			_ask_own_course(id, player)
 
-	if index >= 0:
-		_credit[id] = [index, _tick]
+
+## A teleport already moved them, inside their own tick (DrPlayer._after_tick: the same on a predicting client); what is
+## left for the server is a stand-in, which carries on from the route point nearest where it landed.
+func _was_sent(id: StringName, player: DrPlayer) -> void:
+	player.teleported = false
+
+	if not player.is_bot:
+		return
+
+	var feet := player.controller.state.position
+	var bots := _bot_native()
+
+	if int(sides.get(id, 0)) == RUNNERS:
+		bots.set_goal(player, _route_after(feet, bots.goal(player)))
+	else:
+		bots.set_here(player, _walk_after(feet, bots.here(player)))
+
+
+## What a course whose own script answers (`lethal_at`, `trap_around`, `in_finish`) does to [param player].
+func _ask_own_course(id: StringName, player: DrPlayer) -> void:
+	var state := player.controller.state
+	var near := stage.trap_around(state.position, _tick)
+
+	if near >= 0:
+		_watch.note(player, near, _tick)
+
+	var lethal := stage.lethal_at(state.position, state.is_crouched(), _tick)
+
+	if lethal >= 0:
+		_kill(player, lethal, DIED_TRAP)
+	elif lethal == DrCourse.KILLED_BY_COURSE:
+		_kill(player, _credited(player), DIED_PIT)
+	elif int(sides.get(id, 0)) == RUNNERS and stage.in_finish(state.position) \
+			and (phase == Phase.RUN or phase == Phase.SHOWDOWN):
+		_finish(player)
 
 
 ## The trap a fall or a pit is credited to, or -1.
-func _credited(id: StringName) -> int:
-	var entry: Variant = _credit.get(id)
-
-	if entry == null:
-		return -1
-
-	if _tick - int((entry as Array)[1]) > int(config.credit_seconds * float(tick_rate)):
-		return -1
-
-	return int((entry as Array)[0])
+func _credited(player: DrPlayer) -> int:
+	return _watch.credited(player, _tick, int(config.credit_seconds * float(tick_rate)))
 
 
 ## Kills [param player] for the course, credited to whoever pressed [param trap] (or nobody).
@@ -1391,10 +1343,11 @@ func _advance_weapons() -> void:
 
 	weapon_layer.tick()
 
-	for id: StringName in players:
-		var player: DrPlayer = players[id]
-
-		if player.weapons == null or not player.is_alive() or player.watching or not player.at_end:
+	if _who == null:
+		return
+	for player: DrPlayer in _who.armed(players, &"at_end"):
+		# A shot earlier in this same loop may have killed it.
+		if not player.is_alive():
 			continue
 
 		var outcome := player.weapons.simulate_tick(weapon_command_for(player), _tick)
@@ -1449,11 +1402,29 @@ func simulate(delta: float) -> void:
 ## A tick under a cover: the bodies move, nothing else happens. A body that is not alive or is
 ## watching is left alone, as in [method _step].
 func _step_bodies_only(delta: float) -> void:
-	for id: StringName in players:
-		var body: DrPlayer = players[id]
+	_move_players(delta)
 
-		if body.is_alive() and not body.watching:
-			body.simulate(_tick, delta)
+
+func _reseat_rows() -> void:
+	if _rows != null:
+		_rows.reseat()
+
+
+## Everybody's movement tick. Nobody out is simulated: a body left to fall would fall for the rest of the round, and one
+## standing in a corridor would be a body the next runner collides with. The loop is for a script that overrides a step.
+func _move_players(delta: float) -> void:
+	if _rows == null:
+		_rows = DrRows.new(self)
+
+	if _rows.ready(players):
+		_rows.tick(_tick, delta)
+		return
+
+	for id: StringName in players:
+		var player: DrPlayer = players[id]
+
+		if player.is_alive() and not player.watching:
+			step_against_view(id, _tick, player.simulate.bind(_tick, delta))
 
 
 ## One tick, numbered by the netcode. What the bridge uses. The step is still a fixed
@@ -1470,11 +1441,16 @@ func current_tick() -> int:
 	return _tick
 
 
+## The phase clock and the round check, which run every tick, are gs-sim's.
+static var _clock: RefCounted = GSNativeHooks.make(&"GSSimRoundClock", "no round moves on")
+
+
 ## Each part of the tick is a `dr.*` span ([GSFrameCost]: free while no profiler listens), so a
 ## bench pins a slow tick on one of them and not on "physics scripts".
 func _step(delta: float) -> void:
 	var t := GSFrameCost.now()
-	_advance_phase(delta)
+	if _clock != null:
+		_clock.deathrun(self, delta, _who)
 	GSFrameCost.add(&"dr.phase", t)
 
 	t = GSFrameCost.now()
@@ -1487,13 +1463,7 @@ func _step(delta: float) -> void:
 	GSFrameCost.add(&"dr.bots", t)
 
 	t = GSFrameCost.now()
-	for id: StringName in players:
-		var player: DrPlayer = players[id]
-
-		# Nobody out is simulated: a body left to fall would fall for the rest of the round,
-		# and one standing in a corridor would be a body the next runner collides with.
-		if player.is_alive() and not player.watching:
-			step_against_view(id, _tick, player.simulate.bind(_tick, delta))
+	_move_players(delta)
 	GSFrameCost.add(&"dr.players", t)
 
 	t = GSFrameCost.now()
@@ -1542,15 +1512,9 @@ func _advance_flashlights() -> void:
 	var cfg := flashlight_conf()
 	var course_id := String(course_doc.get("id", ""))
 
-	if course_id != _flashlight_course:
-		_flashlight_course = course_id
-		for p: DrPlayer in players.values():
-			p.flashlight_ready = false
-
-	for player: DrPlayer in players.values():
-		if not player.flashlight_ready:
-			player.flashlight_ready = true
-			player.flashlight = DrFlashlight.starts_on(cfg, course_id)
+	var again := course_id != _flashlight_course
+	_flashlight_course = course_id
+	_watch.light(players, DrFlashlight.starts_on(cfg, course_id), again)
 
 
 ## A living player in the round switches their light, runner or activator. Refused for somebody out, and where the course or the config disallows it. Server side.
@@ -1570,10 +1534,12 @@ func toggle_flashlight(id: StringName) -> bool:
 func _advance_toys(delta: float) -> void:
 	if stage == null or stage.toys == null or stage.toys.count() == 0:
 		return
-	for id: StringName in players:
-		var player: DrPlayer = players[id]
-		_toy_push.add(player)
-	_toy_push.push(stage.toys)
+	if _toy_push == null:
+		_watch.push_toys(players, stage.toys)
+	else:
+		for id: StringName in players:
+			_toy_push.call(&"add", players[id]) # perf-lint: allow dynamic_call an override's own push
+		_toy_push.call(&"push", stage.toys) # perf-lint: allow dynamic_call an override's own push
 	stage.toys.advance(delta)
 
 
@@ -1615,83 +1581,60 @@ func set_tick_rate(rate: int) -> bool:
 
 # --- Bots -------------------------------------------------------------------
 
-## What a stand-in does. A runner follows the document's route; an activator walks to the
-## button of the trap the runners are about to reach and presses it when one is in it; either,
-## at the end, fights.
+## What a stand-in does. A runner follows the document's route; an activator walks to the button of the trap the runners
+## are about to reach and presses it when one is in it; either, at the end, fights. gs-sim steers them all in one call,
+## and leaves the fights and whatever a world's own hook steers to the loop here.
 func _drive_bots() -> void:
-	var together := _bot_native().runs()
-	_bot_runners.clear()
+	_begin_bots()
+	var when := DrBotTable.When.ROUND
 
-	for id: StringName in players:
-		var player: DrPlayer = players[id]
+	if phase == Phase.COUNTDOWN:
+		when = DrBotTable.When.COUNTDOWN
+	elif phase == Phase.IDLE:
+		when = DrBotTable.When.STAND
 
-		if not player.is_bot or not player.is_alive() or player.watching:
-			continue
+	var left := _bot_native().drive(players, sides, when)
 
-		var command := GSFpsCommand.new()
-		command.yaw = player.controller.state.yaw
-		command.pitch = player.controller.state.pitch
+	if left.is_empty():
+		return
 
-		if phase == Phase.COUNTDOWN and int(sides.get(id, 0)) == ACTIVATORS:
-			_bot_take_position(player, command)
-		elif phase == Phase.IDLE or phase == Phase.COUNTDOWN:
-			pass
-		elif player.at_end:
-			_bot_fight(player, command)
-		elif int(sides.get(id, 0)) == ACTIVATORS:
-			_bot_activate(player, command)
-		elif together:
-			_bot_runners.append(player)
-			continue
-		else:
-			_bot_run(player, command)
+	var ids := players.keys()
 
-		player.controller.apply_command(command)
-
-	if not _bot_runners.is_empty():
-		_run_bots(_bot_runners)
+	for seat in left:
+		_drive_bot(ids[seat], players[ids[seat]])
 
 
-## [method _bot_run] for every one of [param runners], steered in one call.
-func _run_bots(runners: Array[DrPlayer]) -> void:
-	var goals := PackedInt32Array()
+## One stand-in the library leaves to the script.
+func _drive_bot(id: StringName, player: DrPlayer) -> void:
+	var command := GSFpsCommand.new()
+	command.yaw = player.controller.state.yaw
+	command.pitch = player.controller.state.pitch
 
-	for player in runners:
-		goals.append(int(_bot_route.get(player.player_id, 0)))
+	if phase == Phase.COUNTDOWN:
+		_bot_take_position(player, command)
+	elif player.at_end:
+		_bot_fight(player, command)
+	elif int(sides.get(id, 0)) == ACTIVATORS:
+		_bot_activate(player, command)
+	else:
+		_bot_run(player, command)
 
-	var world := get_world_3d() # perf-lint: allow singleton_lookup once a tick
-	var space := world.direct_space_state if world != null else null # perf-lint: allow singleton_lookup once a tick
-	var rules := PackedFloat64Array()
-	rules.append(config.run_speed)
-	rules.append(config.gravity)
-	rules.append(config.jump_height)
-	rules.append(config.air_accelerate)
-	var mask := physics.layer_mask(&"world") if physics != null else 1
-	var steps := _bot_native().steer(stage, runners, goals, Vector2i(_tick, tick_rate), rules, mask, space)
-
-	for seat in range(runners.size()):
-		var player := runners[seat]
-		var command := GSFpsCommand.new()
-		command.yaw = player.controller.state.yaw
-		command.pitch = player.controller.state.pitch
-
-		if steps.is_empty():
-			_bot_run(player, command)
-		else:
-			_take_step(player, command, goals[seat], steps, seat * DrBotTable.STRIDE)
-
-		player.controller.apply_command(command)
+	player.controller.apply_command(command)
 
 
-## Writes the step at [param from] in [param steps] into [param command], for a runner heading for [param goal].
-func _take_step(player: DrPlayer, command: GSFpsCommand, goal: int, steps: PackedFloat64Array, from: int) -> void:
-	var next := int(steps[from + 3])
+## Tells the stand-ins' library this tick, once.
+func _begin_bots() -> void:
+	if _bots_begun == _tick:
+		return
 
-	if DrBotTable.press(command, steps, from) and not _bot_fumbles(player, mini(goal, stage.route().size() - 1)):
-		command.set_button(GSFpsCommand.BUTTON_JUMP, true)
-
-	if next != goal:
-		_bot_route[player.player_id] = next
+	_bots_begun = _tick
+	# The operator's delay, scaled by how quickly this preset reacts (`bot_reaction` against
+	# medium's): medium presses exactly when it always did, easy later, nightmare sooner.
+	var reacts := GSBotSettings.of(self).profile.reaction / _MEDIUM_BOT.reaction
+	var clock := Vector3i(_tick, tick_rate, int(config.bot_trap_delay * reacts * float(tick_rate)))
+	var rules := PackedFloat64Array([
+		config.run_speed, config.gravity, config.jump_height, config.air_accelerate, config.button_reach])
+	_bot_native().begin(stage, players, sides, clock, rules, _world_mask(), _world_space())
 
 
 ## A fumble is a jump not taken, fixed per bot, waypoint and round.
@@ -1700,245 +1643,78 @@ func _bot_fumbles(player: DrPlayer, index: int) -> bool:
 	return draw.next_range_f(0.0, 100.0) < config.bot_fumble_chance
 
 
-## A stand-in runner: along the route, and over every gap the route lands it across.
-## A `jump` point is where the jump LANDS; the take-off is wherever a ray finds no floor ahead.
+## One stand-in runner's step, along the route and over every gap of it. The hook a game overrides: with an override
+## every runner is asked here alone, else the library steers them all and this is never reached.
 func _bot_run(player: DrPlayer, command: GSFpsCommand) -> void:
-	var route := stage.route()
-
-	if route.is_empty():
-		return
-
-	var index := mini(int(_bot_route.get(player.player_id, 0)), route.size() - 1)
-	var point: Dictionary = route[index]
-	var at := player.controller.state.position
-	var toward: Vector3 = (point["at"] as Vector3) - at
-	toward.y = 0.0
-	var grounded := player.controller.state.mode == GSFpsState.Mode.GROUND
-
-	command.yaw = rad_to_deg(atan2(-toward.x, -toward.z))
-	command.move = Vector2(0.0, 1.0)
-
-	_bot_cancel_drift(player, command, route, index, point, toward)
-
-	if bool(point["walk"]):
-		command.set_button(GSFpsCommand.BUTTON_WALK, true)
-
-	if bool(point["crouch"]):
-		command.set_button(GSFpsCommand.BUTTON_CROUCH, true)
-
-	if grounded and _bot_settle_step(player, command, at):
-		return
-
-	_bot_take_off(player, command, point, index, toward, grounded)
-
-	_bot_unstick(player, command)
-
-	if toward.length() > float(point["reach"]):
-		return
-
-	# A landing is not reached until the bot is on its feet on it.
-	if bool(point["jump"]) and not grounded:
-		return
-
-	# Nor from the foot of the step it is on: reach is flat, and a landing 1.2 m back on top of
-	# a 0.94 m riser was ticked off by a bot standing against the riser, which then walked into
-	# the face toward the next point and waited a second for the unstick jump, on every step.
-	# (The take-off above is allowed that close for the same reason: still below the landing.)
-	if bool(point["jump"]) and at.y < (point["at"] as Vector3).y - 0.5:
-		return
-
-	if bool(point["jump"]) and index + 1 < route.size() and bool((route[index + 1] as Dictionary)["jump"]):
-		_bot_settle[player.player_id] = point["at"]
-
-	_bot_route[player.player_id] = index + 1
+	_bot_native().run_one(player, command)
 
 
-## Jumps from the right spot toward a jump waypoint, unless this bot fumbles it.
-func _bot_take_off(player: DrPlayer, command: GSFpsCommand, point: Dictionary, index: int, toward: Vector3, grounded: bool) -> void:
-	var at := player.controller.state.position
-
-	if bool(point["jump"]):
-		if not grounded:
-			# In the air toward the landing: brake if the jump is going to carry past it.
-			_bot_land_on(player, command, point["at"])
-		elif toward.length() > float(point["reach"]) + 0.5 or at.y < (point["at"] as Vector3).y - 0.5:
-			var heading := toward.normalized()
-			var flat_speed := Vector2(player.controller.state.velocity.x, player.controller.state.velocity.z).length()
-			# Fast enough to cover the distance to the landing within a standing jump's airtime.
-			var airtime := 2.0 * sqrt(2.0 * config.jump_height / maxf(config.gravity, 0.1))
-			var fast_enough := flat_speed * airtime >= toward.length() - 0.3
-
-			# Two rays, because a seam between floor pieces misses for one tick; at_edge jumps at any speed.
-			var at_edge := not _floor_at(at + heading * 0.35)
-			var gap_ahead := not _floor_at(at + heading * 0.7) and not _floor_at(at + heading * 1.4)
-
-			if (at_edge or (gap_ahead and fast_enough)) and not _bot_fumbles(player, index):
-				command.set_button(GSFpsCommand.BUTTON_JUMP, true)
-
-
-## Jumps when the bot has been running for a second and got nowhere.
-func _bot_unstick(player: DrPlayer, command: GSFpsCommand) -> void:
-	var at := player.controller.state.position
-	var mark: Array = _bot_stuck.get(player.player_id, [])
-
-	if mark.is_empty() or _tick - int(mark[1]) >= tick_rate:
-		var stuck := not mark.is_empty() and command.move != Vector2.ZERO \
-			and Vector2(at.x - (mark[0] as Vector3).x, at.z - (mark[0] as Vector3).z).length() < 0.4
-
-		if stuck and player.controller.state.mode == GSFpsState.Mode.GROUND:
-			command.set_button(GSFpsCommand.BUTTON_JUMP, true)
-
-		_bot_stuck[player.player_id] = [at, _tick]
-
-
-## While the runners wait behind the gate, walks a stand-in activator to the first trap's button,
-## so it is there when the clump arrives (run speed is the runners' too).
+## While the runners wait behind the gate, walks a stand-in activator to the first trap's button, so it is there when
+## the clump arrives (run speed is the runners' too). A hook, as [method _bot_run] is.
 func _bot_take_position(player: DrPlayer, command: GSFpsCommand) -> void:
-	var first := -1
-	var first_progress := 1 << 30
+	var native := _bot_native()
 
-	for index in range(stage.trap_count()):
-		if not stage.route_touches_trap(index):
-			continue
+	if not native.own_parts:
+		native.activate_one(player, command, true)
+		return
 
-		var progress := stage.zone_progress(index)
-
-		if progress >= 0 and progress < first_progress:
-			first_progress = progress
-			first = index
-
-	if first < 0 and stage.trap_count() > 0:
-		first = 0
+	var first: int = native.first_trap()
 
 	if first >= 0:
 		var _there := bot_walk_toward(player, first, command)
 
 
-## A stand-in at the buttons: walks (in a straight line) to the first trap a runner reaches and presses it
-## once somebody has been in it for [member DrConfig.bot_trap_delay].
+## A stand-in at the buttons: walks to the trap it goes for and presses it once somebody has been in it for
+## [member DrConfig.bot_trap_delay]. A hook, as [method _bot_run] is.
 func _bot_activate(player: DrPlayer, command: GSFpsCommand) -> void:
+	var native := _bot_native()
+
+	if not native.own_parts:
+		native.activate_one(player, command, false)
+		return
+
 	var target := _bot_target_trap(player)
 
 	if target < 0:
 		return
 
-	var eyes := player.eye_position()
-	var button := stage.button_point(target)
-
-	if not bot_walk_toward(player, target, command):
+	if bot_walk_toward(player, target, command):
+		native.press_one(player, command, target)
+	else:
 		player.wants_use = false
-		return
-
-	var look := button - eyes
-	command.yaw = rad_to_deg(atan2(-look.x, -look.z))
-	command.pitch = clampf(rad_to_deg(asin(clampf(look.normalized().y, -1.0, 1.0))), -89.0, 89.0)
-
-	var zone := stage.trap_zone(target)
-	var someone_in := false
-
-	for runner in players_on(RUNNERS):
-		if runner.is_alive() and not runner.watching and not runner.at_end \
-				and zone.has_point(runner.controller.state.position + Vector3(0.0, 0.5, 0.0)):
-			someone_in = true
-			break
-
-	if not someone_in:
-		_bot_watch.erase(player.player_id)
-		player.wants_use = false
-		return
-
-	var since: int = _bot_watch.get(player.player_id, _tick)
-	_bot_watch[player.player_id] = since
-
-	# Released and pressed again, so the server sees an edge every other tick it is wanted.
-	# The operator's delay, scaled by how quickly this preset reacts (`bot_reaction` against
-	# medium's): medium presses exactly when it always did, easy later, nightmare sooner.
-	var reacts := GSBotSettings.of(self).profile.reaction / _MEDIUM_BOT.reaction
-	player.wants_use = _tick - since >= int(config.bot_trap_delay * reacts * float(tick_rate)) \
-		and not player.wants_use
 
 
 static var _MEDIUM_BOT: GSBotProfile = GSBotProfile.new()
 
 
-## Walks a stand-in activator one step toward trap [param index]'s button and says whether it
-## is there (close enough to press). A course with a `walkway` names the points to walk through
-## (forward or back, to the point that trap's button is pressed from); without one, or for a
-## button the walkway does not name, it is straight at the button.
+## Walks a stand-in activator one step toward trap [param index]'s button and says whether it is there (close enough to
+## press). A course with a `walkway` names the points to walk through (forward or back, to the point that trap's button
+## is pressed from); without one, or for a button the walkway does not name, it is straight at the button.
 func bot_walk_toward(player: DrPlayer, index: int, command: GSFpsCommand) -> bool:
-	var eyes := player.eye_position()
-	var button := stage.button_point(index)
-	var goal := button
-	var points := stage.walkway()
-	var stop := stage.walkway_stop(index) if not points.is_empty() else -1
-
-	if stop >= 0:
-		var here: int = int(_bot_walk.get(player.player_id, -1))
-
-		if here != stop:
-			if here < 0:
-				here = _walkway_shortcut(player, points, here, stop)
-				_bot_walk[player.player_id] = here
-			var next := here + (1 if here < stop else -1)
-			var point: Dictionary = points[next]
-			goal = point["at"]
-			var gap := Vector2(goal.x - player.controller.state.position.x, goal.z - player.controller.state.position.z).length()
-
-			if gap <= float(point["reach"]):
-				_bot_walk[player.player_id] = next
-
-	var flat := Vector3(goal.x - eyes.x, 0.0, goal.z - eyes.z)
-
-	if goal != button or flat.length() > config.button_reach * 0.6:
-		command.yaw = rad_to_deg(atan2(-flat.x, -flat.z))
-		command.move = Vector2(0.0, 1.0)
-		_bot_unstick(player, command)
-		return false
-
-	return true
+	_begin_bots()
+	return _bot_native().walk_toward(player, command, index)
 
 
-## The ready trap this activator can reach in time and a runner is closest to: the buttons it
-## would arrive at before the runner has passed (walking its walkway at run speed), else the one
-## it is likeliest to catch. Chosen by distance alone, an activator spawned far from the first
-## trap walked toward a button it could never reach while every runner went by. Re-chosen
-## twice a second, so it does not turn round on every step, each stand-in on a tick of its own.
-func _bot_target_trap(player: DrPlayer = null) -> int:
-	if player != null:
-		var held: Array = _bot_goal.get(player.player_id, [])
-
-		if not held.is_empty() and _tick < int(held[1]) and (int(held[0]) < 0 or stage.trap_ready(int(held[0]), _tick)):
-			return int(held[0])
-
-	var ready := PackedInt32Array()
-	var running := PackedVector3Array()
-
-	for runner in players_on(RUNNERS):
-		if runner.is_alive() and not runner.watching and not runner.at_end:
-			running.append(runner.controller.state.position)
-
-	for index in range(stage.trap_count() if not running.is_empty() else 0):
-		if stage.trap_ready(index, _tick) and stage.route_touches_trap(index):
-			ready.append(index)
-
-	# Nobody to catch or nothing to press: cheap to ask again next tick, so not held.
-	if ready.is_empty():
-		return -1
-
-	var arrives := _bot_arrivals(player, ready)
-
-	var best := _bot_native().choose_trap(stage, ready, arrives, running, config.run_speed)
-
-	if best == DrCourse.UNREAD:
-		best = _nearest_trap(ready, arrives, running)
-
-	if player != null:
-		var half := maxi(tick_rate / 2, 1)
-		_bot_goal[player.player_id] = [best, _tick + half - posmod(_tick + player.entity_id, half)]
-
-	return best
+## The ready trap this activator can reach in time and a runner is closest to: a button it would arrive at before the
+## runner has passed (walking its walkway at run speed), else the one it is likeliest to catch. Chosen by distance alone,
+## an activator spawned far from the first trap walked toward a button it could never reach while every runner went by.
+## Re-chosen twice a second, each stand-in on a tick of its own.
+func _bot_target_trap(player: DrPlayer) -> int:
+	_begin_bots()
+	return _bot_native().target(player)
 
 
+## The route point a stand-in runner is heading for, and the walkway point an activator last reached: for tools.
+func bot_goal(player: DrPlayer) -> int:
+	return _bot_native().goal(player)
+
+
+func bot_here(player: DrPlayer) -> int:
+	return _bot_native().here(player)
+
+
+## A stand-in at the end. gs-sim fights these in the tick's one call; this is asked only where a
+## world's script overrides it, [method _aim_bot] or [method _nearest_enemy].
 func _bot_fight(player: DrPlayer, command: GSFpsCommand) -> void:
 	var enemy := _nearest_enemy(player)
 
@@ -1946,17 +1722,7 @@ func _bot_fight(player: DrPlayer, command: GSFpsCommand) -> void:
 		return
 
 	_aim_bot(player, command, enemy)
-	var distance := enemy.controller.state.position.distance_to(player.controller.state.position)
-
-	if distance > 7.0:
-		command.move = Vector2(0.0, 1.0)
-	elif distance < 3.0:
-		command.move = Vector2(0.0, -1.0)
-	else:
-		# Sideways, a step each second the other way: a bot that stands still to shoot is a
-		# bot that is shot.
-		command.move = Vector2(1.0 if (_tick / tick_rate) % 2 == 0 else -1.0, 0.0)
-
+	_bot_native().close_one(player, command, enemy, _tick / maxi(tick_rate, 1))
 
 
 func _on_player_died(player: DrPlayer, damage: GSDamage) -> void:

@@ -88,13 +88,6 @@ var gate_closed: bool = false:
 		gate_closed = value
 		_place_gate()
 
-## What [method lethal_at] and [method teleport_at] ask of [member pieces] every tick for every
-## player, read once per build: the kill boxes as `[frame, size]` and the teleport specs, in document
-## order. [member _piece_index_size] is the [member pieces] size they were read at; -1 is unread.
-var _kill_boxes: Array = []
-var _teleport_specs: Array[Dictionary] = []
-var _piece_index_size: int = -1
-
 ## [method route_touches_trap]'s answer per trap, computed once per build (-1 unread): the
 ## route and the zones are the document's, and the bots ask it several times a tick.
 var _route_touches: PackedInt32Array = PackedInt32Array()
@@ -595,7 +588,7 @@ func _make_trap(index: int, spec: Dictionary) -> void:
 	root.add_child(button)
 
 	var settle := maxf(duration(spec["timing"]), float(spec["cooldown"]))
-	traps.append({"spec": spec, "node": root, "parts": parts, "button": button, "settle": settle, "settled_on": -2})
+	traps.append({"spec": spec, "node": root, "parts": parts, "button": button, "settle": settle})
 
 
 ## A post with a cap on it, where the activator presses. Not solid: it is in a corridor
@@ -714,31 +707,6 @@ static func part_transform(part: Dictionary, e: float, running: float) -> Transf
 	return at
 
 
-## Seconds since trap [param index] was pressed, at [param seconds] into the round, or -1.
-func _since(index: int, seconds: float) -> float:
-	if index < 0 or index >= fired.size() or fired[index] < 0:
-		return -1.0
-
-	return seconds - float(fired[index]) / float(maxi(tick_rate, 1))
-
-
-## The extension of trap [param index] at [param seconds].
-func trap_extension(index: int, seconds: float) -> float:
-	return extension((traps[index]["spec"] as Dictionary)["timing"], _since(index, seconds))
-
-
-## Seconds a trap's parts have been running, for a blade's spin: from the end of the delay to
-## the moment the trap is home, and frozen after that.
-func _running(index: int, seconds: float) -> float:
-	var since := _since(index, seconds)
-
-	if since < 0.0:
-		return 0.0
-
-	var timing: Dictionary = (traps[index]["spec"] as Dictionary)["timing"]
-	return clampf(since - float(timing["delay"]), 0.0, duration(timing) - float(timing["delay"]))
-
-
 ## Records a press, and re-poses on the next ask. What the server does when a button is
 ## pressed and what a client does when it is told one was.
 func set_fired(index: int, tick: int) -> void:
@@ -746,14 +714,12 @@ func set_fired(index: int, tick: int) -> void:
 		return
 
 	fired[index] = tick
-	_forget_asked()
 	_posed_tick = -2147483648
 
 
 ## Every trap home, for the top of a round.
 func reset_traps() -> void:
 	fired.fill(-1)
-	_forget_asked()
 	_posed_tick = -2147483648
 
 
@@ -987,46 +953,13 @@ func pose_at_time(seconds: float) -> void:
 	_posed_tick = -2147483648
 	_write_tables()
 
-	if _poses:
-		var changed: PackedInt32Array = _pose_table.pose(seconds, fired, maxi(tick_rate, 1))
-		for at in range(0, changed.size(), 2):
-			_draw_trap(changed[at], changed[at + 1] & 1 != 0, changed[at + 1] & 2 != 0)
+	if _pose_table == null:
 		return
 
-	for piece in pieces:
-		if bool(piece["moving"]):
-			_place(piece["node"], transform_of(piece, seconds))
-	var rate := float(maxi(tick_rate, 1))
-	for index in range(traps.size()):
-		var trap: Dictionary = traps[index]
-		# A trap at rest (never pressed, or home and past its cooldown, a tick spare for the button's rounding) poses
-		# the same every frame: posed once there, then skipped before the five timing reads below.
-		var at_fire := fired[index] if index < fired.size() else -1
-		var settled := at_fire < 0 or seconds - float(at_fire) / rate >= float(trap["settle"]) + 1.0 / rate
-		if settled and int(trap["settled_on"]) == at_fire:
-			continue
-		trap["settled_on"] = at_fire if settled else -2
-		var e := trap_extension(index, seconds)
-		var running := _running(index, seconds)
-		var ready := trap_ready(index, int(roundf(seconds * float(maxi(tick_rate, 1)))))
-		var lit := is_telling(index, seconds) and int(_since(index, seconds) * 10.0) % 2 == 0
-		# Skip a trap whose pose inputs (extension, spin, tell flash, button colour) are unchanged.
-		var key := Vector4(e, running, 1.0 if lit else 0.0, 1.0 if ready else 0.0)
-		if trap.has("pose_key") and (trap["pose_key"] as Vector4) == key:
-			continue
-		trap["pose_key"] = key
-		for part: Dictionary in trap["parts"]:
-			var node: Node3D = part["node"]
-			if not is_instance_valid(node):
-				continue
-			if bool(part["moving"]):
-				_place(node, part_transform(part["spec"], e, running))
-			# A hazard that switches on is drawn only while it is on, so what a runner sees is
-			# what kills: a sheet of fire that was always drawn would be a sheet of fire they
-			# learn to walk through.
-			if bool(part["switched"]):
-				node.visible = e >= 0.5
-		_draw_trap(index, lit, ready)
+	var changed: PackedInt32Array = _pose_table.pose(seconds, fired, maxi(tick_rate, 1))
+
+	for at in range(0, changed.size(), 2):
+		_draw_trap(changed[at], changed[at + 1] & 1 != 0, changed[at + 1] & 2 != 0)
 
 
 ## Trap [param index]'s tell, lit or not, and its button's cap in the colour of ready or not.
@@ -1074,14 +1007,7 @@ func _draw_tell(index: int, lit: bool) -> void:
 			(mesh as GeometryInstance3D).material_overlay = _tell_overlay if lit else null
 
 
-## Whether trap [param index] is in its tell at [param seconds]: pressed, not yet moving.
-func is_telling(index: int, seconds: float) -> bool:
-	var timing: Dictionary = (traps[index]["spec"] as Dictionary)["timing"]
-	var since := _since(index, seconds)
-	return float(timing.get("tell", 0.0)) > 0.0 and since >= 0.0 and since < float(timing["delay"])
-
-
-## Where an always-moving carrier is at [param t], as a world transform.
+## Where an always-moving carrier is at [param t], as a world transform. For the tools; a match poses in gs-sim.
 func transform_of(piece: Dictionary, t: float) -> Transform3D:
 	var spec: Dictionary = piece["spec"]
 	var yaw := _yaw_basis(float(spec.get("yaw", 0.0)))
@@ -1099,225 +1025,13 @@ func transform_of(piece: Dictionary, t: float) -> Transform3D:
 			return (piece["node"] as Node3D).transform
 
 
-# --- What a player's movement asks ----------------------------------------------
-
-## How far whatever [param ground_id] is moves a point at [param at] between [param tick]
-## and the next one. Zero for anything that does not move.
-##
-## [b]The exact displacement, not a velocity times a step.[/b] mg-wipeout's: a point on a
-## turning thing moves along an arc, and a velocity taken at the start of the tick moves it
-## along the tangent, which spirals a player standing still off a turntable — or, here, off a
-## bridge that rolls over, a little early.
-func carry(ground_id: int, at: Vector3, tick: int) -> Vector3:
-	var found: Variant = _by_collider.get(ground_id)
-
-	if found == null:
-		return Vector3.ZERO
-
-	var where: Array = found
-	var dt := 1.0 / float(maxi(tick_rate, 1))
-	var t := float(tick) * dt
-
-	if where.size() > 2:
-		var trap_index := int(where[0])
-		var trap: Dictionary = traps[trap_index]
-		var part: Dictionary = trap["parts"][int(where[1])]
-
-		if not bool(part["moving"]):
-			return Vector3.ZERO
-
-		var now := part_transform(part["spec"], trap_extension(trap_index, t), _running(trap_index, t))
-		var next := part_transform(part["spec"], trap_extension(trap_index, t + dt), _running(trap_index, t + dt))
-		return (next * now.affine_inverse()) * at - at
-
-	var piece: Dictionary = pieces[int(where[0])]
-
-	if not bool(piece["moving"]):
-		return Vector3.ZERO
-
-	var before := transform_of(piece, t)
-	var after := transform_of(piece, t + dt)
-	return (after * before.affine_inverse()) * at - at
-
-
-## How far the wind moves somebody whose feet are at [param feet] during [param tick]: the sum of
-## every running push zone their capsule's middle is in, times one tick.
-##
-## [b]A displacement, like the carry.[/b] It is a pure function of the tick, the press and where
-## the player stands, added to the state in `_after_tick`, so the server and a predicting client
-## (and its replay) move the player identically. Nothing is collided and no body is pushed:
-## physics order would differ between machines.
-func push_at(feet: Vector3, crouched: bool, tick: int) -> Vector3:
-	var dt := 1.0 / float(maxi(tick_rate, 1))
-	var t := float(tick) * dt
-	var middle := feet + Vector3(0.0, (PLAYER_CROUCHED if crouched else PLAYER_HEIGHT) * 0.5, 0.0)
-	var total := Vector3.ZERO
-
-	for index in range(traps.size()):
-		if fired[index] < 0:
-			continue
-
-		var e := trap_extension(index, t)
-
-		if e < 0.5:
-			continue
-
-		var running := _running(index, t)
-
-		for part: Dictionary in traps[index]["parts"]:
-			var spec: Dictionary = part["spec"]
-			var push: Vector3 = spec["push"]
-
-			if push == Vector3.ZERO:
-				continue
-
-			var frame := part_transform(spec, e, running)
-			var local := frame.affine_inverse() * middle
-			var half: Vector3 = (spec["size"] as Vector3) * 0.5
-
-			if absf(local.x) <= half.x and absf(local.y) <= half.y and absf(local.z) <= half.z:
-				total += push * dt
-
-	return total
-
-
-## What kills somebody standing at [param feet] on [param tick]: a trap's index,
-## [constant KILLED_BY_COURSE] for a pit, a pool or a drop, or [constant KILLED_BY_NOTHING].
-##
-## [b]A measurement, not a contact.[/b] See the class note: nothing that kills is solid, and the
-## question is asked of the capsule's own axis against each box, the same arithmetic on both
-## ends.
-func lethal_at(feet: Vector3, crouched: bool, tick: int) -> int:
-	var t := float(tick) / float(maxi(tick_rate, 1))
-	var top := feet + Vector3(0.0, (PLAYER_CROUCHED if crouched else PLAYER_HEIGHT) - PLAYER_RADIUS, 0.0)
-	var bottom := feet + Vector3(0.0, PLAYER_RADIUS, 0.0)
-
-	for index in range(traps.size()):
-		# A trap nobody has pressed is a trap at rest, and nothing at rest kills — spikes are
-		# under the floor, fire is off. Skipped rather than measured, which is most of a tick.
-		if fired[index] < 0:
-			continue
-
-		var e := trap_extension(index, t)
-
-		if e <= 0.0:
-			continue
-
-		var running := _running(index, t)
-
-		for part: Dictionary in traps[index]["parts"]:
-			var spec: Dictionary = part["spec"]
-
-			if not bool(spec["lethal"]):
-				continue
-
-			if bool(part["switched"]) and e < 0.5:
-				continue
-
-			if _capsule_in_box(bottom, top, part_transform(spec, e, running), spec["size"]):
-				return index
-
-	_index_pieces()
-
-	for box: Array in _kill_boxes:
-		if _capsule_in_box(bottom, top, box[0], box[1]):
-			return KILLED_BY_COURSE
-
-	return KILLED_BY_NOTHING
-
-
-## Where a teleport under [param feet] sends whoever is in it, as `[position, heading, keep]`,
-## or an empty array when they are in none. A solid pad takes feet within its footprint and
-## between a little under its top and a metre over it (a runner jumping across its corner is
-## still sent, one a long way under it, falling past, is not); a trigger volume (`solid` false)
-## takes feet inside its box. `keep` says whether their velocity goes with them. Pure in the
-## position: the tick calls it on the server and on a predicting client alike. The same piece as
-## mg-wipeout's; gs-map is where a shared one belongs once it is free to take it.
-## [param runner] picks the pads meant for that side.
-func teleport_at(feet: Vector3, runner: bool = true) -> Array:
-	_index_pieces()
-
-	for spec in _teleport_specs:
-		var side := str(spec.get("for", ""))
-
-		if (side == "runners" and not runner) or (side == "activators" and runner):
-			continue
-
-		if DrCourseDoc.pad_contains(spec, feet):
-			return [spec["to"], float(spec.get("heading", 0.0)), bool(spec.get("keep", false))]
-
-	return []
-
-
-## Reads [member _kill_boxes] and [member _teleport_specs] off [member pieces] when they are
-## unread or the pieces have changed count since.
-func _index_pieces() -> void:
-	if _piece_index_size == pieces.size():
-		return
-
-	_kill_boxes.clear()
-	_teleport_specs.clear()
-
-	for piece in pieces:
-		var spec: Dictionary = piece["spec"]
-
-		match str(piece["kind"]):
-			"kill":
-				_kill_boxes.append([Transform3D(_yaw_basis(float(spec["yaw"])), spec["at"]), spec["size"]])
-			"teleport":
-				_teleport_specs.append(spec)
-
-	_piece_index_size = pieces.size()
-
-
 func _forget_lookups() -> void:
 	_forget_tables()
 	_zone_cache.clear()
-	_kill_boxes.clear()
-	_teleport_specs.clear()
-	_piece_index_size = -1
 	_route_touches = PackedInt32Array()
 
 
-## Whether a capsule from [param bottom] to [param top] (both sphere centres) touches a box.
-static func _capsule_in_box(bottom: Vector3, top: Vector3, frame: Transform3D, size: Vector3) -> bool:
-	var inverse := frame.affine_inverse()
-	var half := size * 0.5
-
-	# Five samples up the axis: a capsule's distance to a box is not a closed form worth the
-	# trouble, and at a 1.1 m axis five samples are 27 cm apart — under the capsule's own radius,
-	# so nothing thinner than a radius passes between two of them.
-	for step in range(5):
-		var local := inverse * bottom.lerp(top, float(step) / 4.0)
-		var clamped := Vector3(
-			clampf(local.x, -half.x, half.x),
-			clampf(local.y, -half.y, half.y),
-			clampf(local.z, -half.z, half.z)
-		)
-
-		if local.distance_to(clamped) <= PLAYER_RADIUS:
-			return true
-
-	return false
-
-
 # --- The course's own facts -----------------------------------------------------
-
-
-## Whether somebody standing at [param feet] is across the finish.
-func in_finish(feet: Vector3) -> bool:
-	if doc.is_empty():
-		return false
-
-	var finish: Dictionary = doc["finish"]
-	return _inside(feet + Vector3(0.0, 0.9, 0.0), finish["at"], finish["size"], float(finish["yaw"]))
-
-
-## Whether [param point] is inside an area whose FLOOR-centre is [param at].
-static func _inside(point: Vector3, at: Vector3, size: Vector3, yaw: float) -> bool:
-	var local := _yaw_basis(yaw).inverse() * (point - at)
-	return absf(local.x) <= size.x * 0.5 and local.y >= -0.5 and local.y <= size.y \
-		and absf(local.z) <= size.z * 0.5
 
 
 ## Where seat [param seat] of [param of] stands in an area. Returns `[position, yaw]`.
@@ -1376,25 +1090,6 @@ func walkway_stop(index: int) -> int:
 		_read_walkway(walkway())
 
 	return _walkway_stops[index]
-
-
-## How far along the route [param point] is: the index of the nearest route point, or -1 for a
-## course without a route. Nearest by flat distance with height counted double, so a ledge
-## above a route point is not mistaken for the floor beside it.
-func route_progress(point: Vector3) -> int:
-	var points := route()
-	var best := -1
-	var best_distance := INF
-
-	for i in range(points.size()):
-		var at: Vector3 = (points[i] as Dictionary)["at"]
-		var distance := Vector2(at.x - point.x, at.z - point.z).length() + 2.0 * absf(at.y - point.y)
-
-		if distance < best_distance:
-			best_distance = distance
-			best = i
-
-	return best
 
 
 ## Whether a runner following the route can be inside trap [param index]'s zone: some stretch of
