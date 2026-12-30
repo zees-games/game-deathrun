@@ -1,3 +1,5 @@
+<p align="right"><a href="README.md">← Back to docs</a></p>
+
 # Stand-ins
 
 An empty server fills with stand-ins on both sides. Every rule below was earned with `tools/trace_run` (`-- --course=<id> --every=0.25` prints where a stand-in runner goes).

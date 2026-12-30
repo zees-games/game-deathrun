@@ -1,3 +1,5 @@
+<p align="right"><a href="README.md">← Back to docs</a></p>
+
 # Testing
 
 `./game.sh test` parses every script and runs the five suites; `./game.sh test <suite>` runs one. `../mg-deathrun-maps/tools/build_courses.py --check` confirms the courses on disk are what the builder writes.

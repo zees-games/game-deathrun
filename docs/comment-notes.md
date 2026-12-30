@@ -1,3 +1,5 @@
+<p align="right"><a href="README.md">← Back to docs</a></p>
+
 # Reasoning moved out of comments
 
 Longer reasoning that used to sit above the code, kept here so the source carries only the short why.

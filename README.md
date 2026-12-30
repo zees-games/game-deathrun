@@ -211,5 +211,16 @@ A course left out of the rotation stays installed: the map menu and an admin can
 
 If you made one of these assets and want it removed, open an issue.
 
+## Documentation
+
+- [`docs/bots.md`](docs/bots.md): stand-in runners (landings, settling, take-off, the air brake) and activators.
+- [`docs/comment-notes.md`](docs/comment-notes.md): Longer reasoning that used to sit above the code, kept here so the source carries only the short why.
+- [`docs/design.md`](docs/design.md): the round: drawing sides and choosing one, how a round is decided, the end, credit, points and the Tab board, unseen activators, the course vote,...
+- [`docs/history.md`](docs/history.md): bugs worth recognising again.
+- [`docs/not-yet.md`](docs/not-yet.md): what the game does not do yet: the Workshop's limits.
+- [`docs/soak.md`](docs/soak.md): the bot soak: ./game.sh soak, what it judges, the linked gs_spawn it needs, results per course.
+- [`docs/testing.md`](docs/testing.md): the five suites, their rules, renders and the audio probe, the delivered-pack check.
+- [`docs/traps.md`](docs/traps.md): a trap as a function of the tick and its press, killers measured and carriers solid, static bodies, parts on a timeline, the tell, the course as...
+
 ## License
 MIT. See [LICENSE](LICENSE). The Kenney art is CC0, which is public domain.
