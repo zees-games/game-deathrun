@@ -1332,6 +1332,21 @@ func _advance_weapons() -> void:
 		_turn.run(self, _who.armed(players, &"at_end"), stage.toys if authoritative and stage != null else null, physics.layer_mask(&"world"), _own_command)
 
 
+## What a shot does to the toys. A subclass may answer its own, here and in the hooks below: gs-sim calls one only when a
+## class overrides it, and does the work itself otherwise.
+# native-twin: GSSimArmedTurn.toys
+func _shoot_toys(shot: GSShot) -> void:
+	if _turn != null and physics != null and stage != null:
+		_turn.toys(stage.toys, shot, physics.layer_mask(&"world"))
+
+
+## The shooter's confirmed hits of one shot.
+# native-twin: GSSimArmedTurn.note
+func _note_hits(shooter: DrPlayer, shot: GSShot) -> void:
+	if _turn != null:
+		_turn.note(self, shooter, shot)
+
+
 ## A player's movement command as a weapon command: fire, alt-fire and reload are the movement command's three spare
 ## buttons; the slot is this game's own input message. A subclass may answer its own.
 # native-twin: GSSimArmedTurn.command
