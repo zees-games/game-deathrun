@@ -1,3 +1,5 @@
+<p align="right"><a href="README.md">← Back to docs</a></p>
+
 # The round: sides, the end, credit, points, the vote
 
 The second asymmetric game in the family and the first where **the hazards are another player's decisions**: nothing on a course moves until an activator presses its button, every trap kills, and nothing comes back (no respawn, no checkpoint). The skill on one side is getting through; on the other it is timing. Built from mg-wipeout's skeleton; where a comment says another game found something, the line was kept because it is still true here.

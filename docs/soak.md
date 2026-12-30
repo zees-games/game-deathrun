@@ -1,3 +1,5 @@
+<p align="right"><a href="README.md">← Back to docs</a></p>
+
 # Bot soak
 
 `./game.sh soak [course] [minutes]` runs `tools/soak.tscn`: four stand-ins in the real `DrGame` on one course, driven by gs-bot's `GSBotSoak` with gs-spawn's `GSSpawnWatch` for stuck and fell-out verdicts, ticked externally at 64 Hz. A map here is a course id from `courses/`. The game draws the sides itself, so four stand-ins are three runners and one activator at the buttons. Rounds run back to back (no warm-up or intermission); only a live runner that has not finished and is on an open course counts as a mover with a goal, so a dead or watching runner is never judged stuck. The report is `.godot/test-logs/soak-<course>.json` plus one `SOAK {...}` line (with `rounds`, `finishes` and `traps_fired`), and the exit code is 1 on failure. Deaths are the game, so the kill check is off; there is no navigation mesh, so off-nav and unreachable are off.
