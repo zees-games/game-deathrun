@@ -5,9 +5,11 @@ extends GSGameNetIo
 const DrEvent := preload("dr_event.gd")
 const DrEvents := preload("dr_events.gd")
 const DrHullView := preload("dr_hull_view.gd")
+const DrNative := preload("../dr_native.gd")
 const DrNetCommand := preload("dr_net_command.gd")
 const DrNetLink := preload("dr_net_link.gd")
 const DrPlayerNet := preload("dr_player_net.gd")
+const DrSeatWire := preload("dr_seat_wire.gd")
 const DrToyNet := preload("dr_toy_net.gd")
 const DrWeaponNet := preload("dr_weapon_net.gd")
 const DrRequest := preload("dr_request.gd")
@@ -24,6 +26,12 @@ const ACK_BYTES := 4
 ## Commands in every input packet: this tick's and the four before it, so a lost packet costs no tick
 ## unless the next four are lost too. Over ENet one copy meant the server ran on the previous command.
 const INPUT_COPIES := 5
+
+## The phases a held use key counts in.
+const RUNNING: PackedInt64Array = [DrGame.Phase.RUN, DrGame.Phase.SHOWDOWN]
+
+## The weapon slot, the use key and the aim of the command being sent.
+var _held: Array[Variant] = [0, false, false]
 
 ## How often the round clock and its numbers go out, in ticks: twice a second, because they only
 ## change when somebody finishes or a second passes. The client advances the clock between messages

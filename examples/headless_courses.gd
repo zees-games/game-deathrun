@@ -489,7 +489,7 @@ func _run_course(doc: Dictionary) -> void:
 			break
 
 	_check(bot.finished, "it got there", "alive %s, at %s, heading for route point %d" % [
-		bot.is_alive(), bot.controller.state.position, int(game._bot_route.get(bot.player_id, 0))])
+		bot.is_alive(), bot.controller.state.position, game._bot_native().goal(bot)])
 	_check(finished_at > 0.0 and finished_at < limit * 0.5, "in under half the round's clock",
 		"%.1f s of %.0f" % [finished_at, limit])
 
@@ -753,4 +753,3 @@ func _section(name: String) -> void:
 
 func _finished() -> void:
 	_sections_finished += 1
-

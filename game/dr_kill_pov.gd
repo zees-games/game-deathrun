@@ -11,7 +11,7 @@ static var _names: Dictionary = {}
 
 ## The aux floats for [param p].
 static func aux_of(p: Object) -> Array:
-	var id: Variant = p.call(&"held_id") if p != null and p.has_method(&"held_id") else &""
+	var id: Variant = p.held_id() if p != null and p.has_method(&"held_id") else &""
 	return [hash_of(StringName(id))]
 
 

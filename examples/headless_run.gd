@@ -382,7 +382,7 @@ func _test_the_end() -> void:
 	var first_shot := {}
 	for preset in ["easy", "nightmare"]:
 		var _p := GSBotSettings.of(game).set_difficulty(preset)
-		game._bot_hands.erase(activator.player_id)
+		game._bot_native().forget_aim(activator)
 		var tick_of := -1
 		for t in range(int(2.0 * TICK_RATE)):
 			var cmd := GSFpsCommand.new()

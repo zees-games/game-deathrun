@@ -94,9 +94,7 @@ game/dr_client_base.gd::_server_count::alloc	4
 game/dr_client_base.gd::_server_count::untyped_array	1
 game/dr_client_base.gd::board_snapshot::alloc	3
 game/dr_client_base.gd::board_snapshot::untyped_array	2
-game/dr_client_flashlight.gd::_present_flashlights::alloc	2
 game/dr_client_flashlight.gd::_present_flashlights::dynamic_call	1
-game/dr_client_flashlight.gd::_present_flashlights::string_build	1
 game/dr_client_state.gd::touch_layout::alloc	1
 game/dr_client_state.gd::touch_layout::string_build	1
 game/dr_client_world.gd::_apply_map_config::string_build	3
@@ -113,9 +111,6 @@ game/dr_course.gd::_compute_trap_zone::untyped_array	2
 game/dr_course.gd::_draw_tell::alloc	1
 game/dr_course.gd::_draw_tell::node_lookup	1
 game/dr_course.gd::_draw_tell::untyped_array	2
-game/dr_course.gd::_index_pieces::alloc	1
-game/dr_course.gd::_index_pieces::string_build	1
-game/dr_course.gd::_index_pieces::untyped_array	1
 game/dr_course.gd::_killer::string_build	1
 game/dr_course.gd::_killer::untyped_array	1
 game/dr_course.gd::_make_button::untyped_array	1
@@ -125,7 +120,6 @@ game/dr_course.gd::_material::alloc	1
 game/dr_course.gd::_material::dynamic_call	1
 game/dr_course.gd::_material::untyped_array	1
 game/dr_course.gd::_put_on_world_layer::alloc	1
-game/dr_course.gd::_running::untyped_array	1
 game/dr_course.gd::_static_box::untyped_array	1
 game/dr_course.gd::_static_round::untyped_array	1
 game/dr_course.gd::_theme_tint::alloc	1
@@ -136,7 +130,6 @@ game/dr_course.gd::activator_spot::untyped_array	1
 game/dr_course.gd::bounds::untyped_array	1
 game/dr_course.gd::build::untyped_array	1
 game/dr_course.gd::button_point::untyped_array	1
-game/dr_course.gd::carry::untyped_array	4
 game/dr_course.gd::describe::untyped_array	1
 game/dr_course.gd::duration::untyped_array	1
 game/dr_course.gd::end_spot::alloc	1
@@ -146,10 +139,7 @@ game/dr_course.gd::gate_material::alloc	1
 game/dr_course.gd::id::alloc	1
 game/dr_course.gd::id::dynamic_call	1
 game/dr_course.gd::id::string_build	1
-game/dr_course.gd::in_finish::untyped_array	1
 game/dr_course.gd::is_bakeable::untyped_array	1
-game/dr_course.gd::is_telling::untyped_array	1
-game/dr_course.gd::lethal_at::untyped_array	1
 game/dr_course.gd::light_fingerprint::alloc	6
 game/dr_course.gd::light_fingerprint::dynamic_call	3
 game/dr_course.gd::light_fingerprint::string_build	2
@@ -157,16 +147,12 @@ game/dr_course.gd::light_fingerprint::untyped_array	2
 game/dr_course.gd::part_transform::string_build	1
 game/dr_course.gd::part_transform::untyped_array	2
 game/dr_course.gd::pose_at_time::untyped_array	1
-game/dr_course.gd::push_at::untyped_array	1
 game/dr_course.gd::route::alloc	1
 game/dr_course.gd::route::dynamic_call	1
 game/dr_course.gd::route::untyped_array	1
 game/dr_course.gd::spot_in::alloc	1
 game/dr_course.gd::spot_in::untyped_array	1
 game/dr_course.gd::start_spot::untyped_array	1
-game/dr_course.gd::teleport_at::alloc	2
-game/dr_course.gd::teleport_at::string_build	1
-game/dr_course.gd::teleport_at::untyped_array	1
 game/dr_course.gd::transform_of::string_build	1
 game/dr_course.gd::transform_of::untyped_array	2
 game/dr_course.gd::trap_index::string_build	1
@@ -226,11 +212,8 @@ game/dr_game.gd::_advance_flashlights::dynamic_call	1
 game/dr_game.gd::_apply_gravity::alloc	1
 game/dr_game.gd::_apply_gravity::singleton_lookup	1
 game/dr_game.gd::_bot_run::untyped_array	1
-game/dr_game.gd::_bot_take_off::untyped_array	1
 game/dr_game.gd::_bot_target_trap::alloc	2
 game/dr_game.gd::_bot_target_trap::untyped_array	1
-game/dr_game.gd::_bot_unstick::alloc	2
-game/dr_game.gd::_bot_unstick::untyped_array	1
 game/dr_game.gd::_call_activators::alloc	1
 game/dr_game.gd::_decide::alloc	1
 game/dr_game.gd::_decision::alloc	1
@@ -245,7 +228,6 @@ game/dr_game.gd::_lay_out_course::dynamic_call	1
 game/dr_game.gd::_lay_out_course::string_build	2
 game/dr_game.gd::_lay_out_course::untyped_array	1
 game/dr_game.gd::_note_hits::emit_in_loop	1
-game/dr_game.gd::_note_reach::alloc	1
 game/dr_game.gd::_place_everybody::untyped_array	1
 game/dr_game.gd::_refresh_overviews::alloc	1
 game/dr_game.gd::_refresh_overviews::untyped_array	1
@@ -273,7 +255,6 @@ game/dr_game.gd::rotation_commands::alloc	1
 game/dr_game.gd::rotation_commands::untyped_array	1
 game/dr_game.gd::round_limit::dynamic_call	1
 game/dr_game.gd::simulate::dynamic_call	1
-game/dr_game.gd::solo_map_dirs::dynamic_call	2
 game/dr_game.gd::start::alloc	1
 game/dr_game.gd::start::dynamic_call	1
 game/dr_game.gd::start::string_build	1
@@ -284,12 +265,6 @@ game/dr_game.gd::toggle_flashlight::string_build	1
 game/dr_game.gd::with_tell::alloc	3
 game/dr_game.gd::with_tell::untyped_array	3
 game/dr_game_bots.gd::<members>::untyped_array	5
-game/dr_game_bots.gd::_bot_cancel_drift::untyped_array	1
-game/dr_game_bots.gd::_floor_at::alloc	1
-game/dr_game_bots.gd::_floor_at::singleton_lookup	2
-game/dr_game_bots.gd::_walkway_clear::alloc	1
-game/dr_game_bots.gd::_walkway_clear::singleton_lookup	2
-game/dr_game_bots.gd::_walkway_shortcut::untyped_array	1
 game/dr_game_state.gd::<members>::untyped_array	9
 game/dr_game_state.gd::step_against_view::dynamic_call	1
 game/dr_hud.gd::_draw_ammo::dynamic_call	1
@@ -310,14 +285,9 @@ game/dr_killcam.gd::_apply::dynamic_call	6
 game/dr_killcam.gd::_apply::singleton_lookup	1
 game/dr_killcam.gd::_apply::untyped_array	5
 game/dr_killcam.gd::_on_started::untyped_array	1
-game/dr_killcam.gd::_place_body::alloc	2
-game/dr_killcam.gd::_place_body::dynamic_call	5
 game/dr_killcam.gd::_player::dynamic_call	1
 game/dr_killcam.gd::_record::alloc	1
 game/dr_killcam.gd::_record::dynamic_call	3
-game/dr_killcam.gd::_state_of::alloc	2
-game/dr_killcam.gd::_state_of::dynamic_call	3
-game/dr_killcam.gd::_state_of::untyped_array	2
 game/dr_killcam.gd::note_moment::alloc	1
 game/dr_killcam.gd::note_moment::dynamic_call	1
 game/dr_killcam.gd::round_ended::alloc	3
@@ -458,8 +428,6 @@ game/net/dr_net_bridge.gd::_apply_join::string_build	3
 game/net/dr_net_bridge.gd::_apply_stage::alloc	2
 game/net/dr_net_bridge.gd::_apply_toys::untyped_array	1
 game/net/dr_net_bridge.gd::_claim_local_player::alloc	1
-game/net/dr_net_bridge.gd::_input_copies::alloc	1
-game/net/dr_net_bridge.gd::_input_copies::untyped_array	2
 game/net/dr_net_bridge.gd::_pair_pending_toys::alloc	1
 game/net/dr_net_bridge.gd::_toy_entity::alloc	1
 game/net/dr_net_bridge.gd::_toy_entity::string_build	2
@@ -472,7 +440,6 @@ game/net/dr_net_bridge.gd::player_key::string_build	1
 game/net/dr_net_bridge.gd::receive_voice::dynamic_call	1
 game/net/dr_net_bridge.gd::send_chat::untyped_array	1
 game/net/dr_net_state.gd::<members>::untyped_array	5
-game/net/dr_player_net.gd::_forget_the_path::dynamic_call	1
 game/net/dr_player_net.gd::_net_simulate::dynamic_call	1
 game/net/dr_request.gd::_validate::string_build	1
 game/net/dr_weapon_net.gd::_drop_body::untyped_array	1

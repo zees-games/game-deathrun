@@ -4,6 +4,10 @@ extends GSNetBehaviour
 ## it is on, and a wrapping use count. Server physics, never predicted; paired by index.
 ## Reasoning: docs/comment-notes.md.
 
+## `GSSimBodyMirror`, which reads and draws these without a call to this script. A script that extends this one keeps
+## its own `pull` and `_draw`.
+static var mirror: RefCounted = GSNativeHooks.make(&"GSSimBodyMirror", "the course's toys do not move on a client")
+
 var toy: GSPropBody = null
 
 var net_position: Vector3 = Vector3.ZERO
@@ -11,8 +15,18 @@ var net_rotation: Quaternion = Quaternion.IDENTITY
 var net_on: bool = false
 var net_count: int = 0
 
+## Whether a state has arrived (the mirror sets it): before one the fields are zero, and a toy posed from them would
+## jump to the world's origin.
+var _seen: bool = false
+
+
+func _setup_mirror() -> void:
+	if mirror != null:
+		mirror.bind(self, "dr_toy_net.gd", "toy")
+
 
 func _register_net_vars() -> void:
+	_setup_mirror()
 	replicate(&"net_position", GSNetVar.Type.VECTOR3_POSITION).interpolated()
 	# Nine bits an element, under a degree: nobody lines a ball up to a degree.
 	replicate(&"net_rotation", GSNetVar.Type.QUATERNION).bits(9).interpolated()
@@ -21,39 +35,13 @@ func _register_net_vars() -> void:
 
 
 ## Authority only: the toy's state into the replicated fields.
+# native-twin: GSSimBodyMirror.pull
 func pull() -> void:
-	# Out of the tree is a course rebuilt inside the netcode's own tick, which a gs-net from
-	# before history.md #30 still walks: a toy taken out has no transform to give.
-	if toy == null or not is_instance_valid(toy) or not toy.is_inside_tree():
-		return
-	var at := toy.state_transform()
-	net_position = at.origin
-	net_rotation = at.basis.get_rotation_quaternion()
-	net_on = toy.on
-	net_count = toy.count
+	if mirror != null:
+		mirror.pull(self)
 
 
-func _net_simulate(_tick: int, _delta: float) -> void:
-	if identity != null and identity.is_authoritative:
-		pull()
-
-
-func _net_state_applied(_tick: int) -> void:
-	_seen = true
-	_draw()
-
-
-## Every frame between snapshots, or a ball steps at the snapshot rate.
-func _net_interpolated(_tick: int) -> void:
-	_draw()
-
-
-## Whether a state has arrived: before one the fields are zero, and a toy posed from them would
-## jump to the world's origin.
-var _seen: bool = false
-
-
+# native-twin: GSSimBodyMirror.draw
 func _draw() -> void:
-	if not _seen or toy == null or not is_instance_valid(toy) or (identity != null and identity.is_authoritative):
-		return
-	toy.show_state(net_position, net_rotation, net_on, net_count)
+	if mirror != null:
+		mirror.draw(self)

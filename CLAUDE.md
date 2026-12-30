@@ -20,10 +20,11 @@ Read the family [CLAUDE.md](../../CLAUDE.md) first; this file is only what is sp
 | Path | What |
 | --- | --- |
 | `game/dr_course.gd` | THE FILE: a document built; every trap a function of the tick and its press; `lethal_at`, the carry, the tell's flash |
-| `game/dr_course_table.gd`, `dr_bot_table.gd`, `dr_native.gd` | the same questions asked of gs-sim (`GSSimTraps`, `GSSimZones`; posing and the carry `GSSimCoursePose`; stand-ins `GSSimCourseBots`) once a tick for everybody; the script answers with no library, and for a system whose hook a script overrides |
+| `game/dr_course_table.gd`, `dr_bot_table.gd`, `dr_native.gd` | the same questions asked of gs-sim (`GSSimTraps`, `GSSimZones`; posing and the carry `GSSimCoursePose`; stand-ins `GSSimDeathrunDrive`) once a tick for everybody, in Rust only; a system whose hook a script overrides is asked there |
+| `game/dr_watch.gd` | what the course did to every player, use keys, lights and pushed toys, asked of gs-sim (`GSSimDeathrunWatch`) once a tick; `_watch_course` acts on the rows |
 | `game/dr_course_doc.gd`, `dr_catalogue.gd` | what a course is (pieces, traps as parts on a timeline, places), validated; every document the server has, the built-in practice course, what is next |
 | `game/dr_game.gd`, `dr_rules.gd` | the simulation: the draw, buttons, deaths, the end, both kinds of bot; a `GSMatchRules` whose outcome is whatever `DrGame` decided |
-| `game/dr_player.gd`, `dr_controller.gd` | one person (movement, the carry, side, hands); `GSFpsController` with the pre/post-simulate hooks the course needs |
+| `game/dr_player.gd`, `dr_controller.gd`, `dr_rows.gd` | one person (movement, the carry, side, hands) and its `GSFpsController`; everybody's movement tick as one native loop (gs-player-controller's roster rows, with the course's carry, pads and launchers asked of gs-sim's `GSSimDeathrunTick`) |
 | `game/dr_config.gd`, `dr_paths.gd` | every rule a course is played under; `rebase` for pack delivery |
 | `game/dr_module.gd`, `dr_services.gd`, `dr_vote.gd`, `dr_server.gd` | the `GSGameModule` (cvars, `dr_status`/`dr_courses`/`dr_traps`/`dr_reload`, stand-ins, delivered courses); chat/voice/moderation; the course vote over gs-vote |
 | `game/net/` | the codec (STAGE, TEAM, TRAP, FINISHED…), link, player behaviour, bridge |
@@ -65,7 +66,7 @@ Read the family [CLAUDE.md](../../CLAUDE.md) first; this file is only what is sp
 **The round** ([design](docs/design.md))
 - The draw excludes last round's activators (unless `activator_may_repeat`), shuffles on the round's seed, honours side choice, and never leaves a round without an activator.
 - `DrRules` returns CUSTOM once `DrGame` decides; a mid-round joiner is benched on no side.
-- At the end the buttons stop. Trap kills are credited to whoever pressed (`_credit`, `credit_seconds`).
+- At the end the buttons stop. Trap kills are credited to whoever pressed (`_credited`, `credit_seconds`).
 - The vote applies at a round's end (MANUAL trigger, `END_OF_ROUND`), rocked votes too: changing the floor mid-round kills everybody on it. The match answers gs-vote's `round_in_progress_fn` (`world.match_node.is_live()`, set by name because an older shell's gs-vote lacks it), so a `time_up: finish_round` limit that runs out in warmup or between rounds changes at once instead of holding for `finish_round_max_sec`; `dedicated` checks both halves.
 - Under MANUAL `DrVote` opens a passed rock-the-vote itself (gs-vote does not), and `_game_load` refreshes the course list after the delivered courses: without either, `!rtv` or a delivered server never gets a ballot. [design](docs/design.md#the-course-vote)
 - **A seat behind its client's loading cover cannot be hurt, and is the last drawn as an activator** (gs-game's "still loading"): `DrGame.harm_gate`, set by the module from `can_peer_be_harmed`, is asked in the combat resolver's `adjust` (every trap kill, fall and shot passes it; an admin's slay or slap carries `context.admin` and passes) and by `_draw_sides`. Bots and offline are never loading. `dedicated` checks it over a real ENet client (armed); `tools/render_cover.sh` renders the cover and the frame after it lifts. The bridge frees its link on exit, or a module loaded again opened a second one named `@Node@…` and every RPC to the client was lost.

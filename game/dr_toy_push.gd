@@ -1,5 +1,6 @@
 extends RefCounted
-## Everybody walking against the toys, gathered as a row each and pushed in one call a tick.
+## An override's way to push the toys. The stock push is gs-sim's ([code]DrWatch.push_toys[/code]); a game that wants its own
+## assigns [code]_toy_push[/code] a script extending this one.
 
 const DrPlayer := preload("dr_player.gd")
 
@@ -23,17 +24,8 @@ func add(player: DrPlayer) -> void:
 
 ## Everybody added since the last push, against [param box]. Server side.
 func push(box: GSPropBodyBox) -> void:
-	_push_rows(box)
+	var _pushed: int = box.call(&"push_all", _feet, _velocities, _radii, _heights) # perf-lint: allow dynamic_call one a tick
 	_feet.clear()
 	_velocities.clear()
 	_radii.clear()
 	_heights.clear()
-
-
-## The rows in one native call; one by one with a gs-props that has no `push_all`.
-func _push_rows(box: GSPropBodyBox) -> void:
-	if box.has_method(&"push_all"): # perf-lint: allow dynamic_call one a tick; gs-props before API 15 has no push_all
-		var _pushed: int = box.call(&"push_all", _feet, _velocities, _radii, _heights) # perf-lint: allow dynamic_call one a tick
-		return
-	for i in _feet.size():
-		var _pushed := box.push_from(_feet[i], _velocities[i], _radii[i], _heights[i])
