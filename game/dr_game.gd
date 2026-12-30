@@ -1253,19 +1253,6 @@ func _send_to_end(player: DrPlayer, runner: bool, seat: int) -> void:
 		var _armed := arm(player, weapon)
 
 
-## Ends the grace of everybody whose arrival was long enough ago.
-func _advance_grace() -> void:
-	for id: StringName in _grace.keys():
-		if _tick < int(_grace[id]):
-			continue
-
-		_grace.erase(id)
-		var player: DrPlayer = players.get(id)
-
-		if player != null and player.health != null and not player.watching:
-			player.health.invulnerable = false
-
-
 const END_WEAPONS: Array[StringName] = [ZeeWeaponIds.REVOLVER, ZeeWeaponIds.SMG, ZeeWeaponIds.CARBINE, ZeeWeaponIds.RIFLE,
 	ZeeWeaponIds.SHOTGUN, ZeeWeaponIds.MARKSMAN]
 
@@ -1335,44 +1322,21 @@ func _disarm(player: DrPlayer) -> void:
 	player.weapons = null
 
 
+# native-twin: GSSimArmedTurn.run
 func _advance_weapons() -> void:
+	_clock.grace(self)
 	if combat == null or _who == null or (phase != Phase.RUN and phase != Phase.SHOWDOWN):
 		return
-
 	weapon_layer.tick()
-
-	for player: DrPlayer in _who.armed(players, &"at_end"):
-		# A shot earlier in this same loop may have killed it.
-		if not player.is_alive():
-			continue
-
-		var outcome := player.weapons.simulate_tick(weapon_command_for(player), _tick)
-
-		for shot in outcome.shots:
-			shot.attacker = player.entity_id
-			shot.tick = _tick
-			_shoot_toys(shot)
-			var resolved := combat.resolve_shot(shot)
-			_note_hits(player, resolved)
+	if _turn != null and physics != null:
+		_turn.run(self, _who.armed(players, &"at_end"), stage.toys if authoritative and stage != null else null, physics.layer_mask(&"world"), _own_command)
 
 
-## A player's movement command as a weapon command: fire, alt-fire and reload are the
-## movement command's three spare buttons; the slot is this game's own input message.
+## A player's movement command as a weapon command: fire, alt-fire and reload are the movement command's three spare
+## buttons; the slot is this game's own input message. A subclass may answer its own.
+# native-twin: GSSimArmedTurn.command
 func weapon_command_for(player: DrPlayer) -> GSWeaponCommand:
-	var command := GSWeaponCommand.new()
-	var pending := player.controller.current_command
-
-	if pending == null:
-		return command
-
-	command.set_button(GSWeaponCommand.BUTTON_ATTACK, pending.is_pressed(GSFpsCommand.BUTTON_USER_0))
-	command.set_button(GSWeaponCommand.BUTTON_ALT, pending.is_pressed(GSFpsCommand.BUTTON_USER_1))
-	command.set_button(GSWeaponCommand.BUTTON_RELOAD, pending.is_pressed(GSFpsCommand.BUTTON_USER_2))
-	command.set_button(GSWeaponCommand.BUTTON_AIM, player.aiming)
-	command.yaw = pending.yaw
-	command.pitch = pending.pitch
-	command.slot = player.wanted_slot
-	return command
+	return _turn.command(player) if _turn != null else player.weapon_command
 
 
 # --- The tick ---------------------------------------------------------------
@@ -1428,14 +1392,19 @@ func current_tick() -> int:
 
 ## The phase clock and the round check, which run every tick, are gs-sim's.
 static var _clock: RefCounted = GSNativeHooks.make(&"GSSimRoundClock", "no round moves on")
+## A tick of everybody's guns.
+var _turn: RefCounted = GSNativeHooks.make(&"GSSimArmedTurn", "nobody can fire")
+## A subclass wrote its own [method weapon_command_for].
+var _own_command: bool = DrNative.overridden(self, "dr_game.gd", ["weapon_command_for"], "everybody's buttons")
 
 
 ## Each part of the tick is a `dr.*` span ([GSFrameCost]: free while no profiler listens), so a
 ## bench pins a slow tick on one of them and not on "physics scripts".
 func _step(delta: float) -> void:
+	if _clock == null:
+		return
 	var t := GSFrameCost.now()
-	if _clock != null:
-		_clock.deathrun(self, delta, _who)
+	_clock.deathrun(self, delta, _who)
 	GSFrameCost.add(&"dr.phase", t)
 
 	t = GSFrameCost.now()
@@ -1461,7 +1430,6 @@ func _step(delta: float) -> void:
 	GSFrameCost.add(&"dr.watch_course", t)
 
 	t = GSFrameCost.now()
-	_advance_grace()
 	_advance_weapons()
 	if authoritative:
 		_advance_toys(delta)
@@ -1531,17 +1499,6 @@ func _on_push_asked() -> void:
 	for id: StringName in players:
 		_toy_push.add(players[id])
 	_toy_push.push(stage.toys)
-
-
-## An armed runner's shot against the toys: the first one on its ray, nearer than a wall, is
-## pushed (gs-props' `shot_along`). The shot goes on to the combat, whose trace never sees a
-## toy, so a ball is never cover in the arena. Server side.
-func _shoot_toys(shot: GSShot) -> void:
-	if not authoritative or stage == null or stage.toys == null or stage.toys.count() == 0:
-		return
-	var directions: Array = shot.pellets if not shot.pellets.is_empty() else [shot.direction]
-	for raw: Variant in directions:
-		var _pushed := stage.toys.shot_along(shot.origin, raw as Vector3, maxf(shot.max_range, 1.0), shot.damage, physics.layer_mask(&"world"))
 
 
 func delta_for_tick() -> float:
@@ -1790,19 +1747,3 @@ func describe_lines() -> PackedStringArray:
 		lines.append_array(stage.describe_lines())
 
 	return lines
-
-
-## Every damage a weapon's shot did to somebody else, as [signal hit_landed] for the shooter.
-## Only what took health and only on the authority: a refused hit, a dead body or the
-## shooter's own splash is no confirmation anybody wants a marker for.
-func _note_hits(shooter: DrPlayer, shot: GSShot) -> void:
-	if not authoritative or shot == null or shooter == null:
-		return
-	if progress != null:
-		progress.report_shot(shot)
-	for damage: GSDamage in shot.damages:
-		if damage == null or damage.refused or damage.health_lost <= 0.0 or damage.victim == shooter.entity_id:
-			continue
-		if progress != null:
-			progress.report_damage(damage)
-		hit_landed.emit(shooter.player_id, damage.point, damage.lethal, damage.hit_group == GSHitGroup.HEAD)

@@ -102,6 +102,9 @@ var wanted_slot: int = 0
 ## The aim button, held, as the last command said it (the server: from the wire; offline and the predicting client: from the sights).
 ## The rig takes it as `BUTTON_AIM`, and its aimed pace scales the motor (`step_controller`).
 var aiming: bool = false
+## What the gun is given: the two take turns, because a rig compares a command with the one before.
+var weapon_command := GSWeaponCommand.new()
+var weapon_command_last := GSWeaponCommand.new()
 
 ## Whether the use key is held — a button, for an activator — from the same message.
 var wants_use: bool = false

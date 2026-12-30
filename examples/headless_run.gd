@@ -526,7 +526,7 @@ func _test_toys() -> void:
 	shot.damage = 25.0
 	shot.max_range = 40.0
 	var through := game.combat.trace.line_of_sight(shot.origin, o0 + Vector3(0.0, 0.0, -2.0))
-	game._shoot_toys(shot)
+	game._turn.toys(game.stage.toys, shot, game.physics.layer_mask(&"world"))
 	for _i in range(20):
 		await get_tree().physics_frame
 	_check(beach.body.global_position.distance_to(o0) > 0.4 and through,
