@@ -28,7 +28,6 @@ game/dr_avatars.gd::skin_index::hot_gdscript	3
 game/dr_avatars.gd::stock_avatar::hot_gdscript	3
 game/dr_avatars.gd::stock_index::hot_gdscript	1
 game/dr_bindings.gd::make::hot_gdscript	18
-game/dr_bot_table.gd::_write_route::hot_gdscript	9
 game/dr_bot_table.gd::forget::hot_gdscript	2
 game/dr_catalogue.gd::_add::hot_gdscript	6
 game/dr_catalogue.gd::_practice_pieces::hot_gdscript	27
@@ -102,7 +101,6 @@ game/dr_client.gd::toggle_view::hot_gdscript	11
 game/dr_client_base.gd::_aim_sent::hot_gdscript	1
 game/dr_client_base.gd::_decorate_row::hot_gdscript	15
 game/dr_client_base.gd::_dress_board::hot_gdscript	13
-game/dr_client_base.gd::_drive_view_model::hot_gdscript	23
 game/dr_client_base.gd::_face::hot_gdscript	1
 game/dr_client_base.gd::_portrait::hot_gdscript	21
 game/dr_client_base.gd::_pose_stage::hot_gdscript	9
@@ -207,19 +205,8 @@ game/dr_course_doc.gd::encode::hot_gdscript	1
 game/dr_course_doc.gd::pad_contains::hot_gdscript	9
 game/dr_course_doc.gd::to_json::hot_gdscript	1
 game/dr_course_doc.gd::validate::hot_gdscript	36
-game/dr_course_table.gd::_add_carrier::hot_gdscript	6
-game/dr_course_table.gd::_forget_tables::hot_gdscript	8
 game/dr_course_table.gd::_part_rest::hot_gdscript	2
-game/dr_course_table.gd::_read_walkway::hot_gdscript	9
 game/dr_course_table.gd::_write_tables::hot_gdscript	7
-game/dr_course_table.gd::carry::hot_gdscript	1
-game/dr_course_table.gd::in_finish::hot_gdscript	1
-game/dr_course_table.gd::lethal_at::hot_gdscript	1
-game/dr_course_table.gd::moves::hot_gdscript	5
-game/dr_course_table.gd::push_at::hot_gdscript	1
-game/dr_course_table.gd::route_progress::hot_gdscript	1
-game/dr_course_table.gd::teleport_at::hot_gdscript	1
-game/dr_course_table.gd::trap_around::hot_gdscript	3
 game/dr_course_table.gd::trap_zone::hot_gdscript	1
 game/dr_course_table.gd::zone_progress::hot_gdscript	4
 game/dr_course_world.gd::_add_box::hot_gdscript	15
@@ -235,9 +222,7 @@ game/dr_flashlight.gd::mood_of::hot_gdscript	4
 game/dr_flashlight.gd::starts_on::hot_gdscript	1
 game/dr_game.gd::_advance_buttons::hot_gdscript	10
 game/dr_game.gd::_advance_flashlights::hot_gdscript	7
-game/dr_game.gd::_advance_grace::hot_gdscript	7
 game/dr_game.gd::_advance_toys::hot_gdscript	7
-game/dr_game.gd::_advance_weapons::hot_gdscript	14
 game/dr_game.gd::_apply_body_mask::hot_gdscript	7
 game/dr_game.gd::_apply_gravity::hot_gdscript	5
 game/dr_game.gd::_bench::hot_gdscript	6
@@ -260,14 +245,12 @@ game/dr_game.gd::_kill::hot_gdscript	15
 game/dr_game.gd::_lay_out_course::hot_gdscript	15
 game/dr_game.gd::_maps_arrived::hot_gdscript	3
 game/dr_game.gd::_names::hot_gdscript	4
-game/dr_game.gd::_note_hits::hot_gdscript	10
 game/dr_game.gd::_physics_process::hot_gdscript	3
 game/dr_game.gd::_place_everybody::hot_gdscript	29
 game/dr_game.gd::_refresh_overviews::hot_gdscript	15
 game/dr_game.gd::_send_to_end::hot_gdscript	15
 game/dr_game.gd::_set_phase::hot_gdscript	8
 game/dr_game.gd::_set_side::hot_gdscript	10
-game/dr_game.gd::_shoot_toys::hot_gdscript	5
 game/dr_game.gd::_step::hot_gdscript	35
 game/dr_game.gd::_step_bodies_only::hot_gdscript	1
 game/dr_game.gd::_watch_course::hot_gdscript	13
@@ -302,7 +285,6 @@ game/dr_game.gd::team_of::hot_gdscript	1
 game/dr_game.gd::team_of_side::hot_gdscript	2
 game/dr_game.gd::tick_once::hot_gdscript	4
 game/dr_game.gd::toggle_flashlight::hot_gdscript	6
-game/dr_game.gd::weapon_command_for::hot_gdscript	12
 game/dr_game.gd::weapon_pool::hot_gdscript	6
 game/dr_game.gd::wish_side::hot_gdscript	3
 game/dr_game.gd::with_tell::hot_gdscript	8
@@ -528,11 +510,9 @@ game/net/dr_net_bridge.gd::_join_body::hot_gdscript	10
 game/net/dr_net_bridge.gd::_mirror_owner::hot_gdscript	5
 game/net/dr_net_bridge.gd::_pair_pending_toys::hot_gdscript	8
 game/net/dr_net_bridge.gd::_release_entity::hot_gdscript	5
-game/net/dr_net_bridge.gd::_release_toys::hot_gdscript	17
 game/net/dr_net_bridge.gd::_spectate_roam::hot_gdscript	6
 game/net/dr_net_bridge.gd::_spectate_step::hot_gdscript	6
 game/net/dr_net_bridge.gd::_tell::hot_gdscript	3
-game/net/dr_net_bridge.gd::_toy_entity::hot_gdscript	29
 game/net/dr_net_bridge.gd::_unpair_toys::hot_gdscript	3
 game/net/dr_net_bridge.gd::_unregister::hot_gdscript	3
 game/net/dr_net_bridge.gd::_wire_server_events::hot_gdscript	31
@@ -545,7 +525,6 @@ game/net/dr_net_bridge.gd::ask_ready::hot_gdscript	1
 game/net/dr_net_bridge.gd::ask_roam::hot_gdscript	1
 game/net/dr_net_bridge.gd::ask_say::hot_gdscript	3
 game/net/dr_net_bridge.gd::ask_spectate::hot_gdscript	1
-game/net/dr_net_bridge.gd::client_tick::hot_gdscript	3
 game/net/dr_net_bridge.gd::ensure_game_ticked::hot_gdscript	2
 game/net/dr_net_bridge.gd::notice::hot_gdscript	1
 game/net/dr_net_bridge.gd::open_link::hot_gdscript	4
@@ -580,8 +559,6 @@ game/net/dr_request.gd::_validate::hot_gdscript	3
 game/net/dr_request.gd::_write::hot_gdscript	2
 game/net/dr_request.gd::fits::hot_gdscript	1
 game/net/dr_request.gd::reader::hot_gdscript	1
-game/net/dr_toy_net.gd::_draw::hot_gdscript	2
-game/net/dr_toy_net.gd::pull::hot_gdscript	2
 game/net/dr_weapon_net.gd::_drop_body::hot_gdscript	10
 game/net/dr_weapon_net.gd::_read_pose::hot_gdscript	2
 game/net/dr_weapon_net.gd::_write_pose::hot_gdscript	2

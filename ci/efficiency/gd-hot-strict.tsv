@@ -5,8 +5,6 @@ game/dr_catalogue.gd::holds::unported_gdscript	2
 game/dr_client.gd::_adopt::unported_gdscript	18
 game/dr_client_state.gd::_release_held::unported_gdscript	5
 game/dr_game.gd::_lay_out_course::unported_gdscript	16
-game/dr_game_bots.gd::_world_mask::unported_gdscript	1
-game/dr_game_bots.gd::_world_space::unported_gdscript	2
 game/dr_game_state.gd::_start_map_ready::unported_gdscript	1
 game/dr_game_state.gd::_take_start_map::unported_gdscript	4
 game/dr_game_state.gd::asked_changes::unported_gdscript	5

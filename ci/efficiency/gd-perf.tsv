@@ -227,13 +227,11 @@ game/dr_game.gd::_lay_out_course::alloc	3
 game/dr_game.gd::_lay_out_course::dynamic_call	1
 game/dr_game.gd::_lay_out_course::string_build	2
 game/dr_game.gd::_lay_out_course::untyped_array	1
-game/dr_game.gd::_note_hits::emit_in_loop	1
 game/dr_game.gd::_place_everybody::untyped_array	1
 game/dr_game.gd::_refresh_overviews::alloc	1
 game/dr_game.gd::_refresh_overviews::untyped_array	1
 game/dr_game.gd::_send_to_end::alloc	1
 game/dr_game.gd::_set_phase::alloc	1
-game/dr_game.gd::_shoot_toys::untyped_array	1
 game/dr_game.gd::_step::dynamic_call	1
 game/dr_game.gd::arm::alloc	1
 game/dr_game.gd::bot_walk_toward::untyped_array	1
@@ -429,8 +427,6 @@ game/net/dr_net_bridge.gd::_apply_stage::alloc	2
 game/net/dr_net_bridge.gd::_apply_toys::untyped_array	1
 game/net/dr_net_bridge.gd::_claim_local_player::alloc	1
 game/net/dr_net_bridge.gd::_pair_pending_toys::alloc	1
-game/net/dr_net_bridge.gd::_toy_entity::alloc	1
-game/net/dr_net_bridge.gd::_toy_entity::string_build	2
 game/net/dr_net_bridge.gd::ask_drop_weapon::alloc	1
 game/net/dr_net_bridge.gd::ask_flashlight::alloc	1
 game/net/dr_net_bridge.gd::ask_ready::alloc	1
