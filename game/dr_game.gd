@@ -1325,18 +1325,6 @@ func flashlight_conf() -> GSFlashlightConfig:
 	return flashlight_config
 
 
-## A living player in the round switches their light, runner or activator. Refused for somebody out, and where the course or the config disallows it. Server side.
-func toggle_flashlight(id: StringName) -> bool:
-	var player: DrPlayer = players.get(id)
-
-	if player == null or not player.is_alive() or player.watching \
-			or not GSFlashlightRules.allowed_on(flashlight_conf(), str(course_doc.get("id", ""))):
-		return false
-
-	player.flashlight = not player.flashlight
-	return true
-
-
 ## The toys pushed by a subclass's own [member _toy_push].
 func _on_push_asked() -> void:
 	for id: StringName in players:

@@ -19,28 +19,6 @@ func attach(bridge: Object) -> void:
 	_bridge = bridge
 
 
-## Server: follows [param layer]'s drops and the guns that leave and enter hands.
-func watch(layer: Node) -> void:
-	var drops: GSWeaponDrops = layer.drops if layer != null else null
-	if drops == null or drops == _watched:
-		return
-	_watched = drops
-	drops.dropped.connect(_on_dropped)
-	drops.settled.connect(_on_settled)
-	drops.removed.connect(_on_removed)
-	layer.lost.connect(_on_lost)
-	layer.picked.connect(_on_picked)
-
-
-## Every gun lying about, at rest where it lies, for a joiner.
-func send_snapshot(peer_id: int, layer: Node) -> void:
-	if layer == null or layer.drops == null:
-		return
-	for entry: Dictionary in layer.drops.snapshot():
-		_bridge._tell(peer_id, DrEvents.Kind.WEAPON_DROP,
-			_drop_body(entry["state"], int(entry["id"]), entry["at"], Vector3.ZERO, float(entry["life"]), bool(entry["rest"])))
-
-
 static func write_settled(id: int, at: Transform3D) -> PackedByteArray:
 	var w := GSNetWriter.new()
 	w.write_varint(id)

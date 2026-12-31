@@ -1,4 +1,11 @@
-extends GSGameNetIo
+extends GSSimDrBridge
+const _io_result := GSResult
+const _identity_type := GSNetIdentity
+const _avatar_type := GSAvatar
+const _fps_command := GSFpsCommand
+var net: GSNetManager = null
+var link: Node = null
+var rtt_source: Callable = Callable()
 
 ## The bridge's constants, signals and state, split out of `dr_net_bridge.gd` to keep it under the size budget. No `class_name`; the bridge extends this.
 
@@ -11,6 +18,7 @@ const DrNetLink := preload("dr_net_link.gd")
 const DrPlayerNet := preload("dr_player_net.gd")
 const DrSeatWire := preload("dr_seat_wire.gd")
 const DrToyNet := preload("dr_toy_net.gd")
+const _toy_type := DrToyNet
 const DrWeaponNet := preload("dr_weapon_net.gd")
 const DrRequest := preload("dr_request.gd")
 
