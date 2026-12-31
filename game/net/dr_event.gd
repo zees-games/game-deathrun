@@ -10,7 +10,7 @@ const KIND_BITS := 5
 ## largest thing an event carries, and a cap below it drops the body and leaves a client with no world.
 const MAX_BODY := DrEvents.STAGE_BYTES + 8
 
-const _kind_limit := DrEvents.Kind.size()
+var _kind_limit: int = DrEvents.Kind.size()
 var kind: int = 0
 var body: PackedByteArray = PackedByteArray()
 

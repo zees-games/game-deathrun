@@ -131,7 +131,7 @@ func _on_server_send(method: StringName, peer_id: int, payload: PackedByteArray)
 	# Every event the server sends, by who it was for, decoded with the client's own registry:
 	# what "to the shooter alone" is checked against, the bystander's included.
 	if method == &"event":
-		var decoded := _client_net.messages.decode(GSNetReader.new(payload), 1, false)
+		var decoded: GSResult = _client_net.messages.decode(GSNetReader.new(payload), 1, false)
 		if decoded.ok and decoded.value is DrEvent:
 			_sent_events.append([peer_id, (decoded.value as DrEvent).kind])
 
