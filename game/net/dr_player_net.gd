@@ -193,39 +193,3 @@ func _register_net_vars() -> void:
 	replicate(&"net_beacon", GSNetVar.Type.BOOL).server_driven()
 	replicate(&"net_flashlight", GSNetVar.Type.BOOL)
 	replicate(&"net_warp", GSNetVar.Type.UINT).bits(4).server_driven()
-
-
-func _net_apply_input(input: GSNetInput, _tick: int) -> void:
-	if _work != null:
-		_work.apply_input(self, input)
-
-
-## On the authority the whole game ticks as one — the course is posed, every player moves,
-## then the buttons, the traps and the finish are decided — so the first behaviour through
-## drives the whole world and the rest find it done. On a predicting client there is one
-## predicted player, and simulating it is the whole of what a client may compute.
-func _net_simulate(tick: int, delta: float) -> void:
-	if _work != null:
-		_work.simulate(self, tick, delta)
-
-
-## What the simulation left this player as, onto the wire's columns, all in gs-sim. Ping, warps and whatever else only the server
-## decides stay as the snapshot said on a predicting client: its own copy differs (a predicted pad, a replay), and copying it
-## made the prediction disagree with every snapshot, a replay storm.
-func pull() -> void:
-	if player != null:
-		DrSeatWire.pull(self)
-
-
-## The server's answer, adopted wholesale. On the owner it is the rewind half of reconciliation and the predictor replays
-## every unacknowledged command on top. A predicted entity's node is not moved: the predictor reads the node as what the
-## client is showing. A teleport is a warp the interpolator must forget.
-func _net_state_applied(tick: int) -> void:
-	if player != null:
-		DrSeatWire.applied(self, tick)
-
-
-## Every frame on a remote player. Without this the interpolator's work sits in a property nothing reads.
-func _net_interpolated(_tick: int) -> void:
-	if player != null:
-		DrSeatWire.interpolated(self)
