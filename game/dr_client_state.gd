@@ -114,9 +114,6 @@ var _fade: GSCameraFade = null
 
 ## How far above the player's feet the camera, or in third person the arm, is hung.
 var _rig_height: float = 0.0
-## gs-sim's camera on this client's own eyes (`GSSimEyeRig`), made on first use.
-var _eyes: RefCounted = null
-
 ## Held buttons, read once a tick rather than sampled from an event queue.
 var _firing: bool = false
 var _alt: bool = false

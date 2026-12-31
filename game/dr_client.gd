@@ -461,11 +461,6 @@ func _end_round_presentation() -> void:
 	_round_board_open = false
 
 
-func _killcam_frame() -> void:
-	if killcam != null and game != null:
-		killcam.frame()
-
-
 func _on_round(number: int, began: bool, _winner: int, why: String = "") -> void:
 	if audio != null:
 		var _heard := audio.on_round(began)
@@ -961,50 +956,12 @@ func _suspend_input(suspended: bool) -> void:
 		player.sampler.suspended = suspended
 
 
-## Whether the sights may come up: first person, the pointer ours, alive, not watching and not under the cover.
-func _aim_allowed() -> bool:
-	return _pointer_ours() and not third_person and not is_spectating() and not _covered() \
-		and player != null and player.is_alive()
-
-
-## What the command says about the sights: the view model's own state (a toggle in the rules reaches the server's spread and pace as it does the
-## picture), and nothing when the sights may not come up.
-func _aim_sent() -> bool:
-	var hands := view_model if view_model != null and is_instance_valid(view_model) else null
-	return _aim_allowed() and (hands.is_aim_held() if hands != null else _aiming)
-
-
-## The sights on the picture, once a frame: the view model's aim and the lens zoom from the base field of view.
-func _present_aim() -> void:
-	var hands := view_model if view_model != null and is_instance_valid(view_model) else null
-
-	if hands != null:
-		hands.aim_input(_aiming and _aim_allowed())
-
-	camera.fov = base_fov * (hands.aim_fov_scale() if hands != null and not is_spectating() else 1.0)
-
-	if hud != null:
-		hud.follow_hands(hands if hands != null and not is_spectating() else null)
-
-
 ## Whether the pointer is the game's: captured. A menu frees it and the platform takes it back.
 func _pointer_ours() -> bool:
 	return Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 
 
 # --- The frame -------------------------------------------------------------
-
-## The sampled command, on a connected client, once per tick the clock says has passed.
-##
-## [b]Offline this does nothing and the world ticks itself.[/b] The player samples inside
-## [method DrPlayer.simulate] there, which is the shape a single process wants; a connected
-## client cannot use it, because its local player has to be simulated by the PREDICTOR from
-## the same command that was sent, and a second sample would predict something different from
-## what the server was told.
-func _physics_process(delta: float) -> void:
-	if _client_frame != null:
-		_client_frame.input_deathrun(self, delta)
-
 
 ## Puts this game's three buttons and the slot onto a command.
 func _stamp(command: GSFpsCommand) -> void:
@@ -1027,89 +984,10 @@ func _on_hit(point: Vector3, killed: bool, headshot: bool) -> void:
 	fx.call(&"play_body_hit", point, point - from)
 
 
-func _process(delta: float) -> void:
-	_pose_stage()
-	if _touch != null:
-		_touch.sync()
-
-	var _shown := present_frame(
-		net, game, player, not third_person, delta, -1.0, _watched_through_eyes()
-	)
-
-	_present_course(delta)
-	_killcam_frame()
-
-	if camera == null or player == null:
-		return
-
-	_present_aim()
-
-	# [b]Before the rig, and instead of it.[/b] The rig below hangs the camera off the
-	# player's own node, and a player who is out is a body at the kill height.
-	if _drive_spectator_camera():
-		_present_effects(delta)
-		return
-
-	# Turned and placed by gs-sim every FRAME, between the last two ticks: a camera left on the player's node, which only
-	# moves on a tick, advances in steps. Written globally rather than by moving the node, because the tick writes the
-	# node and prediction reads it back.
-	var rig: Node3D = _arm if _arm != null and is_instance_valid(_arm) else camera
-
-	# The camera's half of the weapon's recoil. Only here, never to the command: the shot already went where the command
-	# pointed.
-	var punch := weapons.view_punch() if weapons != null else Vector2.ZERO
-	if _eyes == null:
-		_eyes = GSNativeHooks.make(&"GSSimEyeRig", "the camera does not follow the player")
-	if _eyes != null:
-		var speed: float = _eyes.place(player, rig, _rig_height, punch, true)
-
-		if weapons != null:
-			var state := player.controller.state
-			weapons.drive_view(
-				Vector2(state.yaw, state.pitch),
-				speed,
-				state.mode != GSFpsState.Mode.AIR,
-				state.crouch_fraction > 0.5
-			)
-
-	_present_effects(delta)
-
-
-func _eye_is_ours() -> bool:
-	return not third_person and not is_spectating()
-
-
 ## Whether this client's own player is out and watching somebody.
 func is_spectating() -> bool:
 	return player != null and game != null and game.spectate != null \
 		and game.spectate.is_spectating(player.player_id)
-
-
-## The player whose eyes this camera is behind, so their body is not drawn around it.
-func _watched_through_eyes() -> DrPlayer:
-	if not is_spectating():
-		return null
-
-	var mode := game.spectate.mode_of(player.player_id)
-
-	if mode != GSSpectatorView.Mode.FIRST_PERSON and mode != GSSpectatorView.Mode.FREEZE_CAM:
-		return null
-
-	return game.players.get(game.spectate.watching(player.player_id))
-
-
-## Puts the camera where [DrSpectate] says, and takes it back when a round starts.
-##
-## [b]The camera leaves the player's node while they watch.[/b] Setting a global transform
-## on a camera hung under the chase arm is undone by the arm on its next frame, and one hung
-## under the body is under a body that is not where anything worth seeing is. So it is moved
-## to this node for as long as the player is out and handed back by `_place_camera` — the
-## same call a view swap uses — the moment they are not.
-##
-## Once a FRAME, like the rig: the target's pose is the drawn one, so a camera moved on the
-## tick would step at the tick rate however smoothly the target is drawn.
-func _drive_spectator_camera() -> bool:
-	return _client_frame != null and _client_frame.spectator_camera(self, DrBindings.ROAM)
 
 
 ## The free-roam key: into a free camera while out, and back onto a player from it. On a

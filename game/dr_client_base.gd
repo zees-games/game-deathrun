@@ -1,4 +1,8 @@
-extends Node
+extends GSSimDeathrunClientNode
+
+var _figure_driver: GSSimFigureBatch = GSHumanoidFigureBatch.driver()
+var _figure_queue := GSHumanoidFigureBatch.new()
+var _team_colours := PackedColorArray([Color(0.7, 0.7, 0.7), DrGame.TEAM_COLOURS[0], DrGame.TEAM_COLOURS[1]])
 
 ## The client's board, figure-portrait, view-model and per-frame presentation, split out of `dr_client.gd` to keep it under the size budget. No `class_name`; the client extends this.
 
@@ -10,10 +14,6 @@ const DrNetBridge := preload("net/dr_net_bridge.gd")
 const DrNetCommand := preload("net/dr_net_command.gd")
 const DrPlayer := preload("dr_player.gd")
 const DrPlayerNet := preload("net/dr_player_net.gd")
-
-## Seconds the drawn gun must be quiet before the server's count may overwrite it: longer than a
-## shot's trip to the server and its snapshot back, so no shot still in flight is undone.
-const DRAWN_SETTLE_SEC := 0.6
 
 var game: DrGame = null
 
@@ -157,139 +157,9 @@ func _portrait(atlas: String) -> Texture2D:
 	return texture
 
 
-## Whether the command holds the sights up. Overridden by the client, which owns the key and the rules for when it counts.
-func _aim_sent() -> bool:
-	return false
-
-
 ## The drawn gun's commands: the two take turns, because a rig compares a command with the one before.
 var _gun_command := GSWeaponCommand.new()
 var _gun_command_last := GSWeaponCommand.new()
-var _gun_turn: RefCounted = GSNativeHooks.make(&"GSSimArmedTurn", "the drawn gun does not move")
-
-
-# native-twin: GSSimArmedTurn.drawn
-func _drive_view_model(command: GSFpsCommand) -> void:
-	if weapons == null or player == null or _gun_turn == null:
-		return
-	var gun := _gun_command_last
-	_gun_command_last = _gun_command
-	_gun_command = gun
-	var busy: bool = _gun_turn.drawn(
-			weapons, command, gun, _slot, _aim_sent(), game.round_number * 100000 + Engine.get_physics_frames())
-	_drawn_quiet = 0.0 if busy else _drawn_quiet + 1.0 / float(maxi(game.tick_rate, 1))
-	var _corrected := correct_drawn()
-
-
-
-## Brings the drawn gun's magazine and reserve to the server's once quiet [constant DRAWN_SETTLE_SEC]
-## (online from the owner-only snapshot fields, offline from the world's rig); true when it changed.
-## The drawn gun predicts, so a refused shot or a round refill leaves it wrong with nothing else to fix it.
-func correct_drawn() -> bool:
-	if weapons == null or weapons.arsenal == null or _drawn_quiet < DRAWN_SETTLE_SEC:
-		return false
-
-	var source := _server_count()
-
-	if source.is_empty() or bool(source.busy):
-		return false
-
-	var arsenal := weapons.arsenal
-	var held := arsenal.current()
-
-	if held == null or int(source.slot) != arsenal.current_slot() or arsenal.is_reloading() or arsenal.is_switching():
-		return false
-
-	var changed := false
-
-	if held.def.uses_magazine() and held.magazine != int(source.magazine):
-		held.magazine = clampi(int(source.magazine), 0, held.def.magazine)
-		changed = true
-
-	if held.def.ammo_type != &"" and not held.def.infinite_reserve \
-			and arsenal.ammo().count(held.def.ammo_type) != int(source.reserve):
-		arsenal.ammo().set_count(held.def.ammo_type, maxi(int(source.reserve), 0))
-		changed = true
-
-	return changed
-
-
-## The server's count for this player's gun: `{magazine, reserve, slot, busy}`, or empty.
-func _server_count() -> Dictionary:
-	if _offline:
-		var world: ZeeWeaponRig = player.weapons if player != null else null
-		if world == null or world == weapons or world.arsenal == null or world.arsenal.current() == null:
-			return {}
-		var def := world.current_def()
-		return {
-			"magazine": world.arsenal.current().magazine,
-			"reserve": world.arsenal.ammo().count(def.ammo_type) if def.ammo_type != &"" else 0,
-			"slot": world.arsenal.current_slot(),
-			"busy": world.arsenal.is_reloading() or world.arsenal.is_switching(),
-		}
-
-	var mine: Variant = bridge._behaviours.get(_watch_id) if bridge != null else null
-	if not (mine is DrPlayerNet):
-		return {}
-	var behaviour := mine as DrPlayerNet
-	return {
-		"magazine": behaviour.net_magazine, "reserve": behaviour.net_reserve, "slot": behaviour.net_slot,
-		"busy": behaviour.net_reloading or behaviour.net_switching,
-	}
-
-
-## Poses the course for this FRAME, between two ticks: arms and movers are a function of time,
-## so the exact fraction through a tick can be drawn. The local prediction re-poses the course at
-## its tick before each simulated tick (see [DrController]), so a sweep never sees this pose.
-func _pose_stage() -> void:
-	if game == null or game.stage == null or game.stage.doc.is_empty():
-		return
-
-	var tick := float(game.current_tick())
-	var alpha := Engine.get_physics_interpolation_fraction()
-
-	if net != null and net.is_running():
-		tick = float(net.clock.tick)
-		# At your own player's draw alpha (see `present_frame`), so a clock slip moves course and
-		# player together. By name, for an older shell's gs-net.
-		if net.clock.has_method(&"render_alpha"):
-			alpha = float(net.clock.call(&"render_alpha"))
-
-	game.stage.pose_at_time((tick + alpha) / float(maxi(game.tick_rate, 1)))
-
-
-## What a frame on a course adds: the countdown's beeps.
-func _present_course(_delta: float) -> void:
-	if game == null:
-		return
-
-	if game.phase == DrGame.Phase.COUNTDOWN:
-		var second := int(ceilf(game.seconds_left()))
-
-		if second != _beeped and second <= 3 and second > 0:
-			_beeped = second
-
-			if audio != null:
-				var _heard := audio.on_countdown()
-
-			if hud != null:
-				hud.shout("%d" % second, 0.9)
-	else:
-		_beeped = -1
-
-
-func _present_effects(delta: float) -> void:
-	# The ears are wherever the eyes are, which for somebody who is out is the spectator
-	# camera — so a player watching a team-mate hears what that team-mate hears.
-	if audio != null:
-		audio.listen_from(camera.global_position)
-		audio.keep_walkers(game.players.values())
-
-	if game.effects != null:
-		game.effects.viewer_position = camera.global_position
-		game.effects.advance(delta)
-
-
 # Watching, once out
 
 
