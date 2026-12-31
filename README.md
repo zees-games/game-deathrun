@@ -177,7 +177,7 @@ A course is a JSON file: a start, a corridor of pieces and traps, a walkway with
 [`docs/not-yet.md`](docs/not-yet.md) lists what the game does not do yet.
 
 ## Choosing which courses are played
-The file `cfg/game/mg-deathrun/gs_map/maps.yml` says which installed courses are drawn, voted on and nominated. A server operator can replace it with `cfg/server/addons/gs_map/maps.yml` in the `--config` directory. Start that file with `merge: true` to add to the shipped list, and use `remove: [ids]` to drop courses.
+The file `cfg/game/mg-deathrun/gs_map/maps.yml` says which installed courses are drawn, voted on and nominated. A server operator can replace it with `cfg/server/addon/gs_map/maps.yml` in the `--config` directory. Start that file with `merge: true` to add to the shipped list, and use `remove: [ids]` to drop courses.
 
 | Setting or command | What it does |
 | --- | --- |

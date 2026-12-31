@@ -165,7 +165,7 @@ extends GSConfig
 ## Whether the next course is drawn at random (seeded) rather than taken in order.
 @export var shuffle_courses: bool = true
 
-## The file that says which courses this server ROTATES; the default stem makes gs-map look through its tiers for `maps.yml` in `cfg/game/mg-deathrun/gs_map/` (shipped) or `cfg/server/addons/gs_map/` (operator; gs-map's
+## The file that says which courses this server ROTATES; the default stem makes gs-map look through its tiers for `maps.yml` in `cfg/game/mg-deathrun/gs_map/` (shipped) or `cfg/server/addon/gs_map/` (operator; gs-map's
 ## `GSMapRotationFile`: named rotations, `random` or `cycle`, wildcards, command names). Empty, or no such file, rotates every course. A course it
 ## leaves out stays installed (the map menu and an admin's change load it); it is only never
 ## drawn, balloted or nominated. A rotation in the file replaces [member shuffle_courses].
