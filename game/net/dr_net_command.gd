@@ -44,9 +44,3 @@ var view_lag_q: int = -1
 ## The snapshot bracket the sender drew between: `tick - view_back` is the older snapshot tick and `+ view_span` the newer, so both ends blend the same two samples. -1: no bracket named.
 var view_back: int = -1
 var view_span: int = 0
-
-
-func _equals(other: GSNetInput) -> bool:
-	var them := other as DrNetCommand
-	return them != null and slot == them.slot and use == them.use and aim == them.aim and move.equals(them.move) \
-			and view_lag_q == them.view_lag_q and view_back == them.view_back and view_span == them.view_span
