@@ -37,9 +37,6 @@ const AMBIENT_KIND := "ambience"
 # name, so a second channel would split one module's records across two places an operator
 # has to know to turn up separately.
 
-## Seconds between checks of how many people are in the round.
-const ROSTER_INTERVAL := 2.0
-
 ## Where the services keep punishments. Empty is [GSGameServices]'s own default,
 ## `user://deathrun_punishments.json` — the store a real server enforces.
 ##
@@ -586,29 +583,6 @@ func _game_unload() -> void:
 func _game_hibernation(hibernating: bool) -> void:
 	if not hibernating and vote != null:
 		vote.note_woke()
-
-
-## The vote clock, roster timer and pings, in gs-sim.
-var _round: Object = ClassDB.instantiate(&"GSSimRoundModule")
-
-
-## Keeps enough people in the round for there to be one.
-##
-## [b]An activator and a runner, or nothing happens at all.[/b] A round ends the moment a side
-## has nobody alive, and a side with nobody AT ALL satisfies that on the first tick — so a
-## server with one person on it would start a round, end it and start another for as long as
-## nobody else joined. Every one of those rounds is decided correctly, which is why nothing
-## errors.
-##
-## A stand-in is removed the moment a person takes their place. They are here to make the
-## game exist, not to take the fun half from the people who came to play it.
-func _game_tick(_tick: int, delta: float) -> void:
-	_round.game_tick(self, delta, ROSTER_INTERVAL)
-
-
-## Each session's ping onto its player, for the Tab board. gs-server already keeps it.
-func _note_pings() -> void:
-	_round.note_pings(self)
 
 
 func _keep_the_round_full() -> void:
