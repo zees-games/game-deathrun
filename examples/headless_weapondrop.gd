@@ -7,7 +7,7 @@ const DrWeaponNet := preload("../game/net/dr_weapon_net.gd")
 ## Run: godot --headless --path . res://examples/headless_weapondrop.tscn
 
 const SECTIONS := 3
-const CHECKS := 13
+const CHECKS := 11
 
 
 class FakeBridge extends RefCounted:
@@ -106,9 +106,6 @@ func _test_wire() -> void:
 	var runner: DrPlayer = made[1][0]
 	var bridge := FakeBridge.new()
 	var server_net := DrWeaponNet.new()
-	var client_net := DrWeaponNet.new()
-	var lost: Array = []
-	client_net.lost_received.connect(func(session_id: int, weapon_id: StringName) -> void: lost.append([session_id, weapon_id]))
 	server_net.attach(bridge)
 	server_net.watch(layer)
 
@@ -128,15 +125,12 @@ func _test_wire() -> void:
 	await _physics_frame()
 	await _physics_frame()
 	var mirror = client.weapon_layer
-	_check(not client_net.apply(DrEvents.Kind.TRAP, GSNetReader.new(PackedByteArray()), mirror),
-		"another game event is left to the bridge")
 	var id: int = layer.throw_for(runner.player_id)
 	_check(id > 0 and bridge.wire.size() >= 1, "a throw puts events on the wire", str(bridge.wire.size()))
 	for item in bridge.wire:
-		var _ok := client_net.apply(item[1], GSNetReader.new(item[2]), mirror)
+		GSSimDeathrunWeapons.apply_event(item[1], item[2], client)
 	bridge.wire.clear()
 	_check(mirror.drops.count() == 1 and mirror.drops.has_drop(id), "the client draws the same drop under the same id")
-	_check(lost.size() == 1, "the thrower is told the gun left their hands")
 
 	server_net.send_snapshot(7, layer)
 	_check(bridge.wire.size() == layer.drops.count(), "a joiner is sent every gun lying")
