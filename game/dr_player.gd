@@ -423,11 +423,6 @@ var _dressed_as: GSAvatar = null
 var _held_as := Vector4i.MIN
 
 
-## Draws [member beacon] at [param at]. Client side; see mg-smash-copter's `present_beacon`.
-func present_beacon(delta: float, at: Vector3, local_view: bool) -> bool:
-	return _draw != null and _draw.present_beacon(self, delta, at, local_view)
-
-
 func _make_marker() -> void:
 	beacon_marker = GSFxBeacon.new()
 	beacon_marker.name = "Beacon"

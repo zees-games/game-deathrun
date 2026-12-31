@@ -21,6 +21,8 @@ extends "dr_client_world.gd"
 
 
 static var _who: RefCounted = GSNativeHooks.make(&"GSSimSides", "the camera fades no other player's body")
+## What a shot sounds like, from the signal to the audio desk (gs-sim).
+static var _shots: Object = GSNativeHooks.make(&"GSSimDeathrunDraw", "no weapon is heard")
 
 
 func _ready() -> void:
@@ -594,15 +596,11 @@ func _hear_the_world() -> void:
 		var armed: DrPlayer = game.players.get(id)
 		if armed == null or armed == player or armed.weapons == null:
 			return
-		if armed.weapons.used.is_connected(_on_rig_used.bind(armed)):
+		var heard := Callable(_shots, &"rig_shot").bind(armed, self)
+		if armed.weapons.used.is_connected(heard):
 			return
-		armed.weapons.used.connect(_on_rig_used.bind(armed))
+		armed.weapons.used.connect(heard)
 	)
-
-
-func _on_rig_used(outcome: GSWeaponOutcome, armed: DrPlayer) -> void:
-	if audio != null and is_instance_valid(armed):
-		var _heard := audio.on_weapon(armed.global_position, ZeeWeaponNet.kind_number(outcome.kind))
 
 
 ## Connected: the same sounds, from what the server said.
@@ -610,13 +608,8 @@ func _hear_the_wire() -> void:
 	if audio == null or bridge == null:
 		return
 
-	bridge.weapon_used_by.connect(func(session_id: int, _times: int, kind: int) -> void:
-		# Your own is heard from your own rig, a round trip sooner. See `_arm_locally`.
-		if session_id == _watch_id:
-			return
-		var who: DrPlayer = game.players.get(DrNetBridge.player_key(session_id))
-		if who != null:
-			var _heard := audio.on_weapon(who.global_position, kind))
+	# Your own is heard from your own rig, a round trip sooner. See `_arm_locally`.
+	bridge.weapon_used_by.connect(Callable(_shots, &"wire_shot").bind(self))
 	bridge.notice_received.connect(func(_text: String) -> void:
 		var _heard := audio.deny())
 
@@ -708,12 +701,7 @@ func _arm_locally(weapon_id: StringName = &"") -> void:
 
 	# Your own shots, from your own rig: a predicted use, heard the tick it happens rather
 	# than when the server's snapshot says it did. At the camera, so it is at full volume.
-	weapons.used.connect(func(outcome: GSWeaponOutcome) -> void:
-		if audio != null and camera != null:
-			var _heard := audio.on_weapon(
-				camera.global_position, ZeeWeaponNet.kind_number(outcome.kind)
-			)
-	)
+	weapons.used.connect(Callable(_shots, &"own_shot").bind(self))
 
 	_select_locally(weapon_id)
 
@@ -859,14 +847,11 @@ func _build_touch() -> void:
 	_touch.use_fn = func(down: bool) -> void: _use = down and not _covered()
 	_touch.sampler_fn = func() -> GSFpsSampler:
 		return _sampler if not _offline else (player.sampler if player != null else null)
-	_touch.busy_fn = func() -> bool:
-		return _covered() or is_spectating() or (platform != null and platform.is_input_blocked())
 	_touch.live_fn = func() -> bool: return player != null and player.is_alive() and not _covered() and not is_spectating()
 	_touch.menu_button_fn = func() -> Button:
 		var menu: Object = settings.menu if settings != null else null
 		return menu.menu_button if menu != null else null
 	_touch.build(hud, game.mobile_rules, touch_layout().buttons(), platform)
-	_touch.sync()
 
 
 ## The chat box, before the netcode and before any player exists.
@@ -942,11 +927,6 @@ func _suspend_input(suspended: bool) -> void:
 
 	if player != null and player.sampler != null:
 		player.sampler.suspended = suspended
-
-
-## Whether the pointer is the game's: captured. A menu frees it and the platform takes it back.
-func _pointer_ours() -> bool:
-	return Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 
 
 # --- The frame -------------------------------------------------------------

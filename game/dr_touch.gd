@@ -1,6 +1,7 @@
 extends RefCounted
 
 ## The phone's controls: gs-mobile's stick, drag-look and buttons over the HUD, driving the client's [GSFpsTouchSampler].
+## Following the live sampler and pausing under a menu is gs-sim's, once a frame (`GSSimDeathrunDraw.follow_touch`).
 ## No crosshair, aim assist or auto-fire (a run has nothing to aim); the buttons are the platformer preset of
 ## [method DrClient.touch_layout]: use, jump and duck, held on the sampler.
 
@@ -13,8 +14,6 @@ var controls: GSMobileControls = null
 var use_fn: Callable = Callable()
 ## () -> GSFpsSampler: the sampler the keys drive now (the player's own offline, the client's online).
 var sampler_fn: Callable = Callable()
-## () -> bool: a menu, the console, the cover or spectating has the screen.
-var busy_fn: Callable = Callable()
 ## () -> bool: this player is in the run (alive, not watching, not under the cover).
 var live_fn: Callable = Callable()
 ## () -> Button: gs-menu's Menu button, whose touches are the GUI's, or null before the menu exists.
@@ -47,18 +46,6 @@ func build(host: Node, rules: GSMobileRules, rows: Array[Dictionary], platform: 
 		controls.setup(sampler, _layout)
 	if platform != null and platform.has_method(&"fit_touch_buttons") and controls.buttons != null:
 		platform.call(&"fit_touch_buttons", controls.buttons, _layout)
-
-
-## Follows the live sampler and pauses while anything else has the screen. Called every frame by the client.
-func sync() -> void:
-	if controls == null:
-		return
-	var sampler: GSFpsSampler = sampler_fn.call() if sampler_fn.is_valid() else null
-	if sampler != null and sampler != controls.sampler:
-		controls.setup(sampler, _layout)
-	controls.paused = busy_fn.is_valid() and bool(busy_fn.call())
-	if controls.paused and _use_down:
-		_pressed(USE, false)
 
 
 ## True when [param event] is the overlay's: a touch it forwards, or the mouse Godot emulates from that touch, which

@@ -11,6 +11,9 @@ const DrPlayer := preload("dr_player.gd")
 # operator would act on; a channel declared and never used is a file that meant to say
 # something and does not.
 
+## Whether the watched player is up, asked by the aim dot (gs-sim).
+static var _native: Object = GSNativeHooks.make(&"GSSimDeathrunDraw", "the aim dot is not drawn")
+
 var game: DrGame = null
 var player: DrPlayer = null
 
@@ -159,7 +162,7 @@ func _build() -> void:
 
 	_build_bar()
 
-	_aim_dot = dot_crosshair(func() -> bool: return player != null and is_instance_valid(player) and player.is_alive())
+	_aim_dot = dot_crosshair(Callable(_native, &"viewer_alive").bind(self))
 	_root.add_child(_aim_dot)
 
 

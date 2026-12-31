@@ -65,6 +65,12 @@ var _since_roster_check: float = 0.0
 ## How many stand-ins this module has put in, so it can take them out again.
 var _bot_ids: Array[StringName] = []
 
+## The names a stand-in may have, then the ones for when those are all taken.
+var _bot_pool: Array = DrGame.BOT_NAMES
+var _bot_fallback: Array = GSBotNames.POOL
+
+static var _stand_ins: Object = GSNativeHooks.make(&"GSSimDeathrunDraw", "no stand-in joins")
+
 
 func _module_name() -> String:
 	return "deathrun"
@@ -585,58 +591,11 @@ func _game_hibernation(hibernating: bool) -> void:
 		vote.note_woke()
 
 
+## Stand-ins up to what the quota asks for the people here, and out again as people join; every two seconds. People
+## only: a bot put in by hand is neither counted nor taken out. The work is gs-sim's.
 func _keep_the_round_full() -> void:
-	var world := game as DrGame
-
-	if world == null or bridge == null or _quota == null:
-		return
-
-	# People only. A stand-in is not one, and neither is a bot somebody put in by hand through
-	# the bridge (a test, an admin): those are never in `_bot_ids` either, so they are left
-	# alone and outside the count. A leaver is gone from `players` the moment the bridge
-	# removes them, so nobody half-disconnected is counted.
-	var humans := 0
-
-	for id: StringName in world.players:
-		if not (world.players[id] as DrPlayer).is_bot:
-			humans += 1
-
-	# Forget any that have gone for some other reason — a round reset, an admin — so the
-	# count below is of stand-ins that actually exist.
-	for index in range(_bot_ids.size() - 1, -1, -1):
-		if not world.players.has(_bot_ids[index]):
-			_bot_ids.remove_at(index)
-
-	# `dr_bots 0` takes the stand-ins out as well as not adding more: a switch that left the
-	# ones already in until a map change would be an operator with no way to empty a server.
-	var wanted := 0
-
-	if _bots == null or _bots.get_bool():
-		var slots: int = server.config.max_players if server != null and server.config != null else -1
-		wanted = _quota.wanted(humans, slots)
-
-	for _i in range(maxi(wanted - _bot_ids.size(), 0)):
-		var bot: DrPlayer = bridge.call("add_bot", _bot_name(world))
-
-		if bot == null:
-			break
-
-		_bot_ids.append(bot.player_id)
-
-	# Newest first, so the stand-in a person replaces is the one that arrived last and the
-	# ones that have been playing longest keep playing.
-	while _bot_ids.size() > wanted:
-		var leaving: StringName = _bot_ids.pop_back()
-		bridge.call("remove_player", DrNetBridge.session_of(leaving))
-
-
-## Names for the stand-ins, so a scoreboard of four of them is readable: one nobody in
-## [param world] has yet (drawn at random, two could share one).
-static func _bot_name(world: DrGame) -> String:
-	var taken: Array = []
-	for id: StringName in world.players:
-		taken.append((world.players[id] as DrPlayer).display_name)
-	return GSBotNames.pick(taken, world.players.size(), DrGame.BOT_NAMES)
+	if _stand_ins != null:
+		_stand_ins.stand_ins(self)
 
 
 ## Joins the bridge's chat seam to the services layer's router.

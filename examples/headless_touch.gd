@@ -77,10 +77,10 @@ func _overlay() -> void:
 	var touch := DrTouch.new()
 	touch.use_fn = func(down: bool) -> void: state["use"] = down
 	touch.sampler_fn = func() -> GSFpsSampler: return sampler
-	touch.busy_fn = func() -> bool: return state["busy"]
+	var native: Object = ClassDB.instantiate(&"GSSimDeathrunDraw")
 	touch.live_fn = func() -> bool: return true
 	touch.build(hud, GSMobileRules.new(), DrClient.touch_layout().buttons())
-	touch.sync()
+	native.follow_touch(touch, sampler, state["busy"])
 	await get_tree().process_frame
 	var controls := touch.controls
 	_check(controls != null and controls.touch and controls.sampler == sampler, "the overlay drives the client's own sampler", str(touch.describe()))
@@ -115,11 +115,11 @@ func _overlay() -> void:
 	controls.buttons._input(thumb)
 	_check(sampler._held == 0, "and let go with the thumb", str(sampler._held))
 	state["busy"] = true
-	touch.sync()
+	native.follow_touch(touch, sampler, state["busy"])
 	_check(not controls.visible and not touch.active(), "a menu pauses it")
 	_check(not touch.takes(tap) and not touch.takes(fake), "and a paused overlay leaves touches and the emulated mouse to the menu")
 	state["busy"] = false
-	touch.sync()
+	native.follow_touch(touch, sampler, state["busy"])
 	_check(touch.active(), "closing the menu brings it back")
 	hud.free()
 	GSPlatform.touch_override = -1

@@ -33,6 +33,9 @@ const CHANNEL := "dr.audio"
 ## mounts this game somewhere other than `res://`.
 static var SOUND_DIR := DrPaths.rebase("res://audio")
 
+## Which gear a walker rattles, and the sound a weapon makes (gs-sim).
+static var _native: Object = GSNativeHooks.make(&"GSSimDeathrunDraw", "no gear is heard on a step")
+
 ## A trap going off. Positional: you hear it where it is. [constant TRAP] is the generic
 ## impact; the others are the machinery, chosen per trap by [method trap_sound].
 const TRAP := &"trap"
@@ -254,22 +257,6 @@ static func trap_sound(spec: Dictionary) -> StringName:
 	return TRAP
 
 
-static func weapon_sound(kind: int) -> StringName:
-	match kind:
-		ZeeWeaponNet.KIND_SHOT:
-			return WEAPON_SHOT
-		ZeeWeaponNet.KIND_SWING:
-			return WEAPON_SWING
-		ZeeWeaponNet.KIND_SPAWN:
-			return WEAPON_LAUNCH
-		ZeeWeaponNet.KIND_BEAM:
-			return WEAPON_BEAM
-		ZeeWeaponNet.KIND_THROW:
-			return WEAPON_THROW
-		_:
-			return &""
-
-
 static func _placed(
 	id: StringName,
 	max_distance: float,
@@ -302,7 +289,7 @@ func setup() -> GSResult:
 
 	setup_footsteps()
 	steps.default_gear = &"light"
-	steps.gear_of = _gear_of
+	steps.gear_of = Callable(_native, &"gear_of")
 	setup_beds(&"amb_industrial")
 	setup_moods(DrAmbience.DEFAULT_MOOD, DrAmbience.make_rules())
 	ambient.prefix_moods = DrAmbience.PREFIX_MOODS
@@ -327,18 +314,6 @@ func on_course(id: StringName, doc: Dictionary) -> void:
 	if has_moods():
 		ambient.on_map(id, doc)
 	on_map(StringName(str(doc.get("ambience", row[0]))), StringName(str(doc.get("surface", row[1]))))
-
-
-# Asked only as a step plays: what that player has in hand.
-func _gear_of(body: Node3D) -> StringName:  # hot-script: asked once per audible step
-	var who := body as DrPlayer
-	return GSAudioStock.gear_of_weapon(who.held_id()) if who != null else &""
-
-
-## Everybody on the course steps, once a frame: the players this client knows, bots included.
-func keep_walkers(bodies: Array) -> void:
-	if steps != null:
-		steps.keep(bodies)
 
 
 ## [param spec] is the trap's document; without one it is the generic impact.
@@ -371,11 +346,6 @@ func on_round(began: bool) -> bool:
 
 func on_showdown() -> bool:
 	return play_flat(SHOWDOWN)
-
-
-func on_weapon(at: Vector3, kind: int) -> bool:
-	var id := weapon_sound(kind)
-	return play_at_point(id, at) if id != &"" else false
 
 
 func click() -> bool:
