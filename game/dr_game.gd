@@ -1054,47 +1054,6 @@ func apply_trap_fired(index: int, tick: int, by: StringName = &"") -> void:
 	pressed_by[index] = by
 
 
-## A teleport already moved them, inside their own tick (DrPlayer._after_tick: the same on a predicting client); what is
-## left for the server is a stand-in, which carries on from the route point nearest where it landed.
-func _on_sent(id: StringName, player: DrPlayer) -> void:
-	player.teleported = false
-
-	if not player.is_bot:
-		return
-
-	var feet := player.controller.state.position
-	var bots := _bot_native()
-
-	if int(sides.get(id, 0)) == RUNNERS:
-		bots.set_goal(player, _route_after(feet, bots.goal(player)))
-	else:
-		bots.set_here(player, _walk_after(feet, bots.here(player)))
-
-
-## What a course whose own script answers (`lethal_at`, `trap_around`, `in_finish`) does to [param player].
-func _on_course_asked(id: StringName, player: DrPlayer) -> void:
-	var state := player.controller.state
-	var near := stage.trap_around(state.position, _tick)
-
-	if near >= 0:
-		_watch.note(player, near, _tick)
-
-	var lethal := stage.lethal_at(state.position, state.is_crouched(), _tick)
-
-	if lethal >= 0:
-		_kill(player, lethal, DIED_TRAP)
-	elif lethal == DrCourse.KILLED_BY_COURSE:
-		_kill(player, _credited(player), DIED_PIT)
-	elif int(sides.get(id, 0)) == RUNNERS and stage.in_finish(state.position) \
-			and (phase == Phase.RUN or phase == Phase.SHOWDOWN):
-		_finish(player)
-
-
-## The trap a fall or a pit is credited to, or -1.
-func _credited(player: DrPlayer) -> int:
-	return _watch.credited(player, _tick, int(config.credit_seconds * float(tick_rate)))
-
-
 ## Kills [param player] for the course, credited to whoever pressed [param trap] (or nobody).
 func _kill(player: DrPlayer, trap: int, why: StringName) -> void:
 	if combat == null or player.health == null:
@@ -1278,16 +1237,6 @@ func weapon_command_for(player: DrPlayer) -> GSWeaponCommand:
 
 # --- The tick ---------------------------------------------------------------
 
-## Everybody's movement tick one player at a time, for a script that overrides a step of the walk ([DrRows] takes them
-## all at once else). Nobody out is simulated: a body left to fall would fall for the rest of the round, and one standing
-## in a corridor would be a body the next runner collides with.
-func _on_walks_asked(delta: float) -> void:
-	for id: StringName in players:
-		var player: DrPlayer = players[id]
-
-		if player.is_alive() and not player.watching:
-			step_against_view(id, _tick, player.simulate.bind(_tick, delta))
-
 
 func current_tick() -> int:
 	return _tick
@@ -1378,12 +1327,6 @@ func _on_bot_asked(id: StringName, player: DrPlayer) -> void:
 		_bot_run(player, command)
 
 	player.controller.apply_command(command)
-
-
-## A fumble is a jump not taken, fixed per bot, waypoint and round.
-func _bot_fumbles(player: DrPlayer, index: int) -> bool:
-	var draw := random.stream_for(&"bot_fumble", round_number * 65536 + int(player.entity_id % 256) * 256 + index)
-	return draw.next_range_f(0.0, 100.0) < config.bot_fumble_chance
 
 
 ## One stand-in runner's step, along the route and over every gap of it. The hook a game overrides: with an override

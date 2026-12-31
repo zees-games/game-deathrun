@@ -45,7 +45,8 @@ var _route: Array = [] # perf-lint: allow untyped_array the course document's ro
 var _doc: Dictionary = {} # perf-lint: allow untyped_array the course document
 
 
-## [param world]'s `_bot_fumbles` is asked `(player, route point)` whether a runner misses that jump.
+## A game's own `_bot_fumbles(player, route point)` is asked whether a runner misses that jump; without one gs-sim draws
+## it, fixed per stand-in, route point and round (`bot_fumble_chance`).
 func _init(world: Node3D) -> void:
 	if not GSSim.has(&"deathrun_drive"):
 		return
@@ -53,7 +54,7 @@ func _init(world: Node3D) -> void:
 	_drive = ClassDB.instantiate(&"GSSimDeathrunDrive")
 	_world = world
 	_mask = world.physics.layer_mask(&"world") if world.physics != null else 1
-	_drive.made_by(_make_commands, world._bot_fumbles)
+	_drive.made_by(_make_commands, Callable(world, &"_bot_fumbles") if world.has_method(&"_bot_fumbles") else Callable())
 	_drive.aim_keys(_make_aim_key)
 	_own = int(DrNative.overridden(world, "dr_game.gd", RUN_HOOKS, "stand-in runners")) * Own.RUNNERS
 	_own |= int(DrNative.overridden(world, "dr_game.gd", ACTIVATE_HOOKS, "stand-in activators")) * Own.ACTIVATORS
@@ -82,12 +83,6 @@ func begin(stage: DrCourse, usual: float, tick: int) -> void:
 		_build_route(stage.route())
 		_build_course(stage)
 		stage.begin_for(_drive, _world, GSBotSettings.of(_world).profile, usual, DrPlayer.EYE_HEIGHT, _mask)
-
-
-## Steers every stand-in. Returns the places in [param players] of those left to the script.
-# native-twin: GSSimDeathrunDrive.drive
-func drive(players: Dictionary[Variant, Variant], sides: Dictionary[Variant, Variant], when: When) -> PackedInt32Array:
-	return _drive.drive(players, sides, when, _own) if _drive != null else PackedInt32Array()
 
 
 # native-twin: GSSimDeathrunDrive.run_one

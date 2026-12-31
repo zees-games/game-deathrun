@@ -135,14 +135,6 @@ func trap_zone(_index: int) -> AABB:
 	return AABB()
 
 
-## Asks [param watcher] (`GSSimDeathrunWatch`) what the course does to everybody on [param tick]: its rows. With an
-## answer of the course's own script, whoever that would decide about is left to it.
-# native-twin: GSSimDeathrunWatch.look
-func look(watcher: Object, players: Dictionary[Variant, Variant], sides: Dictionary[Variant, Variant], tick: int) -> PackedInt32Array:
-	_write_tables()
-	return watcher.look(players, sides, _trap_table, _zone_table, fired, Vector2i(tick, maxi(tick_rate, 1)), kill_height(), _own_watch)
-
-
 ## Where a player with its feet at [param at] is once the floor it stands on ([param ground_id], 0 for none) and then
 ## the wind have moved it for [param tick].
 # native-twin: GSSimCoursePose.moved
@@ -187,13 +179,6 @@ func _on_player_asked(ticker: Object, player: Object, tick: int) -> void:
 			player._go_through(state, sent)
 
 	ticker.stand(player)
-
-
-## [method after_player] for every row of [param on], in one call.
-# native-twin: GSSimDeathrunTick.after_all
-func after_players(ticker: Object, players: Dictionary[Variant, Variant], ids: Array[StringName], on: PackedByteArray, tick: int) -> void:
-	_write_tables()
-	ticker.after_all(players, ids, on, _pose_table, _zone_table, _sent, fired, Vector2i(tick, maxi(tick_rate, 1)))
 
 
 ## Tells [param drive] (`GSSimDeathrunDrive`) the tick of [param world] (a `DrGame`), with the traps as fired and the

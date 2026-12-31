@@ -114,6 +114,15 @@ var _gate_rest: Transform3D = Transform3D.IDENTITY
 static var _ready_material: StandardMaterial3D = null
 static var _spent_material: StandardMaterial3D = null
 
+## Poses the course and draws its tells and buttons, in Rust. An override of `_draw_trap(index, lit, ready)` is called
+## in place of the drawing when a trap's tell or readiness changes.
+static var _poser: Object = GSNativeHooks.make(&"GSSimDeathrunTick", "no trap moves and no button is found")
+# What a changed trap is drawn with, read there: the cap of a ready and of a spent button, and the tell, laid over every
+# part from the press until the parts move.
+var _cap_ready: StandardMaterial3D = _button_material(true)
+var _cap_spent: StandardMaterial3D = _button_material(false)
+var _tell_overlay: StandardMaterial3D = _make_tell_overlay()
+
 
 # --- Building ---------------------------------------------------------------
 
@@ -623,6 +632,14 @@ func _make_button(spec: Dictionary) -> Node3D:
 	return root
 
 
+static func _make_tell_overlay() -> StandardMaterial3D:
+	var overlay := StandardMaterial3D.new()
+	overlay.albedo_color = Color(1.0, 0.1, 0.05, 0.55)
+	overlay.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	overlay.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	return overlay
+
+
 static func _button_material(ready: bool) -> StandardMaterial3D:
 	if _ready_material == null:
 		_ready_material = StandardMaterial3D.new()
@@ -783,23 +800,7 @@ func button_point(index: int) -> Vector3:
 ## nothing and says so; skipping it for a ready one behind it would fire a trap the activator
 ## was not looking at.
 func button_for(eyes: Vector3, aim: Vector3, reach: float, cone: float) -> int:
-	var best := -1
-	var best_distance := INF
-
-	for index in range(traps.size()):
-		var to := button_point(index) - eyes
-		var distance := to.length()
-
-		if distance > reach or distance >= best_distance:
-			continue
-
-		if distance > 0.3 and aim.normalized().dot(to / distance) < cone:
-			continue
-
-		best = index
-		best_distance = distance
-
-	return best
+	return _poser.button_for(self, eyes, aim, reach, cone)
 
 
 ## The box a trap reaches: where somebody has to be for it to matter. The document's `zone`,
@@ -937,11 +938,7 @@ func _add_contact_shade() -> void:
 
 ## Poses every moving thing at [param tick]. Idempotent per tick, until a press changes it.
 func pose_at(tick: int) -> void:
-	if tick == _posed_tick:
-		return
-
-	pose_at_time(float(tick) / float(maxi(tick_rate, 1)))
-	_posed_tick = tick
+	_poser.pose_course(self, tick)
 
 
 ## Poses every moving thing at [param seconds]. What a client draws between two ticks.
@@ -949,62 +946,7 @@ func pose_at(tick: int) -> void:
 ## [b]Forgets which tick it was posed at.[/b] A frame posed between ticks N and N+1 has moved
 ## every collider off tick N, so the next [method pose_at] for N must not take the shortcut.
 func pose_at_time(seconds: float) -> void:
-	_posed_time = seconds
-	_posed_tick = -2147483648
-	_write_tables()
-
-	if _pose_table == null:
-		return
-
-	var changed: PackedInt32Array = _pose_table.pose(seconds, fired, maxi(tick_rate, 1))
-
-	for at in range(0, changed.size(), 2):
-		_draw_trap(changed[at], changed[at + 1] & 1 != 0, changed[at + 1] & 2 != 0)
-
-
-## Trap [param index]'s tell, lit or not, and its button's cap in the colour of ready or not.
-func _draw_trap(index: int, lit: bool, ready: bool) -> void:
-	var trap: Dictionary = traps[index] # perf-lint: allow untyped_array a trap's own entry
-	_draw_tell(index, lit)
-
-	if not trap.has("cap"):
-		trap["cap"] = (trap["button"] as Node3D).get_node_or_null(^"Cap") # perf-lint: allow node_lookup once a trap
-
-	var cap := trap["cap"] as MeshInstance3D
-
-	if cap != null:
-		cap.material_override = _button_material(ready)
-
-
-static var _tell_overlay: StandardMaterial3D = null
-
-
-## The tell: from the press until the parts move, every part of the trap flashes red, as an
-## overlay on whatever it is drawn in. Drawing only, never the parts' poses: a trapdoor that
-## shook would carry whoever stood on it, and a runner reading the tell must not be moved by it.
-func _draw_tell(index: int, lit: bool) -> void:
-	var trap: Dictionary = traps[index]
-
-	if _tell_overlay == null:
-		_tell_overlay = StandardMaterial3D.new()
-		_tell_overlay.albedo_color = Color(1.0, 0.1, 0.05, 0.55)
-		_tell_overlay.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_tell_overlay.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-
-	if not trap.has("meshes"):
-		var found: Array = []
-
-		for part: Dictionary in trap["parts"]:
-			if is_instance_valid(part["node"]):
-				found.append_array((part["node"] as Node).find_children("*", "GeometryInstance3D", true, false))
-				if part["node"] is GeometryInstance3D:
-					found.append(part["node"])
-
-		trap["meshes"] = found
-
-	for mesh: Variant in trap["meshes"]:
-		if is_instance_valid(mesh):
-			(mesh as GeometryInstance3D).material_overlay = _tell_overlay if lit else null
+	_poser.pose_course_at(self, seconds)
 
 
 ## Where an always-moving carrier is at [param t], as a world transform. For the tools; a match poses in gs-sim.

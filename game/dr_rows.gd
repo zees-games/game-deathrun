@@ -2,7 +2,7 @@ extends RefCounted
 
 ## Everybody's movement tick in one pass: gs-sim gathers who moves, gs-player-controller's roster rows walk them, and
 ## gs-sim answers for the course. A script that changes a step of it is called one player at a time instead
-## ([method tick] says no).
+## (the rows are not taken).
 
 const DrPlayer := preload("dr_player.gd")
 const DrController := preload("dr_controller.gd")
@@ -76,20 +76,3 @@ func _setup_seats(players: Dictionary[Variant, Variant]) -> void:
 
 	if _usable:
 		_rows.set_rows(controllers, nodes, _ids)
-
-
-## One tick for everybody, or one player at a time ([method DrGame._on_walks_asked]) when a script answers for a step.
-# native-twin: GSSimDeathrunTick.step_rows
-func tick(players: Dictionary[Variant, Variant], number: int, delta: float) -> void:
-	if _stale or _seated.size() != players.size():
-		_setup_seats(players)
-
-	var able: bool = _usable and DrPlayer.ticker.can_step(_game, _rows)
-
-	if able != _taken:
-		_on_taken(able)
-
-	if able:
-		DrPlayer.ticker.step_rows(_game, _rows, _ids, number, delta)
-	else:
-		_game._on_walks_asked(delta)

@@ -24,7 +24,7 @@ mg-wipeout's obstacles are functions of the tick alone, so nothing about them is
 
 ## The tell
 
-A trap waits `trap_tell_seconds` (0.35) after its button before it moves, and its parts flash red through it, so reading the activator is a skill; 0 restores the instant trap. **Written into the document, not into either end**: `DrGame.with_tell` adds it to every trap's `delay` (recording `timing.tell`) before the server builds and sends the course, so a client predicts the trap at exactly the server's tick. Only in `_lay_out_course`, where the catalogue's documents are pristine, so a rebuild never adds it twice. The flash is a `material_overlay` per part instance (`DrCourse._draw_tell`), drawn only: a trapdoor that shook would carry whoever stood on it.
+A trap waits `trap_tell_seconds` (0.35) after its button before it moves, and its parts flash red through it, so reading the activator is a skill; 0 restores the instant trap. **Written into the document, not into either end**: `DrGame.with_tell` adds it to every trap's `delay` (recording `timing.tell`) before the server builds and sends the course, so a client predicts the trap at exactly the server's tick. Only in `_lay_out_course`, where the catalogue's documents are pristine, so a rebuild never adds it twice. The flash is a `material_overlay` per part instance (`DrCourse._tell_overlay`, laid on in gs-sim), drawn only: a trapdoor that shook would carry whoever stood on it.
 
 ## The course travels, whole, and is two corridors
 
