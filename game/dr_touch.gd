@@ -32,7 +32,8 @@ func build(host: Node, rules: GSMobileRules, rows: Array[Dictionary], platform: 
 	if rules != null:
 		controls.rules = rules
 	controls.ignore_fn = _on_menu_button
-	controls.live_fn = func() -> bool: return live_fn.is_valid() and bool(live_fn.call())
+	# Asked every frame, so it is the client's own (gs-sim's) with nothing in between. Nobody to ask: never live.
+	controls.live_fn = live_fn if live_fn.is_valid() else func() -> bool: return false
 	controls.button_pressed.connect(_pressed.bind(true))
 	controls.button_released.connect(_pressed.bind(false))
 	for row: Dictionary in rows:

@@ -94,7 +94,7 @@ func _ready() -> void:
 ## have run in front of a picture; `DrGame.hold_clock` stops all of them and leaves only the
 ## bodies, which settle onto the floor under the cover with their input off. Connected, the
 ## server owns the round and a runner's death is its decision; what is left to hold is this
-## end's sampling and keys, which wait on [method _covered].
+## end's sampling and keys, which wait on `_covered` (gs-sim's, on the base class).
 
 ## A course is built: held from the moment the old one starts to go, released once the new one
 ## stands. [signal DrGame.world_clearing] and [signal DrGame.world_rebuilt] fire for the first
@@ -103,11 +103,6 @@ func _hold_for_courses() -> void:
 	game.world_clearing.connect(func() -> void: gate.hold(&"map", "Loading the course"))
 	game.world_rebuilt.connect(_light_course)
 	game.hold_clock = _covered
-
-
-## True while the load gate covers the screen: no input, no prediction sampling, no round clock.
-func _covered() -> bool:
-	return gate != null and not gate.is_open()
 
 
 # --- Dead bodies -----------------------------------------------------------
@@ -841,7 +836,7 @@ func _build_touch() -> void:
 	_touch.use_fn = func(down: bool) -> void: _use = down and not _covered()
 	_touch.sampler_fn = func() -> GSFpsSampler:
 		return _sampler if not _offline else (player.sampler if player != null else null)
-	_touch.live_fn = func() -> bool: return player != null and player.is_alive() and not _covered() and not is_spectating()
+	_touch.live_fn = Callable(self, &"touch_live")
 	_touch.menu_button_fn = func() -> Button:
 		var menu: Object = settings.menu if settings != null else null
 		return menu.menu_button if menu != null else null
