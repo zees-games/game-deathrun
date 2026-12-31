@@ -200,14 +200,14 @@ func _test_stats_hooks(live: DrProgress) -> void:
 	var zoned := GSDamage.make(1, 2, 5.0, null)
 	zoned.hit_group = GSHitGroup.NECK
 	zoned.weapon_id = &"probe"
-	probe.report_damage(zoned)
+	var _filed_zoned := GSStatsDamage.report(probe.feed, zoned)
 	_check(probe.session_values(&"a").get_cell(GSStatsHitzones.HITS, "zone:neck") >= 1.0,
 		"a hit with a hit_group is filed by body zone through the hitzone hook")
 
 	var before: float = probe.stats.session_values(&"a").get_cell(GSStatsHitzones.HITS, "zone:neck")
 	var botted := GSDamage.make(3, 2, 5.0, null)
 	botted.hit_group = GSHitGroup.HEAD
-	probe.report_damage(botted)
+	var _filed_botted := GSStatsDamage.report(probe.feed, botted)
 	_check(not probe.stats.has_player(&"bot"), "a stand-in's hit begins nobody in the tracker")
 	probe.report_kill(1, 2, "probe")
 	probe.report_kill(0, 2, "trap")

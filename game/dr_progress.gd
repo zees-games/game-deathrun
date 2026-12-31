@@ -367,18 +367,6 @@ func _feed_key(entity_id: Variant) -> StringName:
 	return key
 
 
-## A landed hit, filed by body zone (and wall or body crossed) through the gs-stats hook.
-func report_damage(damage: GSDamage) -> void:
-	if feed != null and stats != null and _feed_key(damage.attacker) != &"":
-		var _filed := GSStatsDamage.report(feed, damage)
-
-
-## Every wall a resolved shot crossed, for the site's Penetration cost panel (the shape is gs-stats').
-func report_shot(shot: GSShot) -> void:
-	if feed != null and stats != null and _feed_key(shot.attacker) != &"":
-		var _walls := GSStatsDamage.report_shot(feed, shot)
-
-
 ## A player kill for the head-to-head table; the feed refuses world deaths and suicides.
 func report_kill(killer: int, victim: int, weapon: String) -> void:
 	if feed != null and stats != null and killer != 0 and _feed_key(killer) != &"":
