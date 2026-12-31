@@ -820,7 +820,7 @@ func _on_view_rules_changed() -> void:
 func _build_hud() -> void:
 	hud = DrHud.new()
 	# The counter reads the gun this player sees (corrected from the server's by correct_drawn).
-	hud.weapons_fn = func() -> ZeeWeaponRig: return weapons
+	hud.weapons_fn = Callable(self, &"get").bind(&"weapons")
 	hud.name = "Hud"
 	hud.use_key = USE_KEY
 	hud.use_action = DrBindings.USE
