@@ -14,7 +14,7 @@ const DrPlayer := preload("dr_player.gd")
 var game: DrGame = null
 var player: DrPlayer = null
 
-## Bottom right while armed: the weapon in hand and `magazine | reserve`. See [method _draw_ammo].
+## Bottom right while armed: the weapon in hand and `magazine | reserve`.
 var ammo: GSAmmoCounter = null
 ## The held weapon's sprite over [member ammo]; hidden when it has none.
 var weapon_icon: GSWeaponIconPlate = null
@@ -88,7 +88,11 @@ static func spent_theme() -> Theme:
 	return t
 
 
-static var _spent: Theme = null
+var _spent_theme: Theme = spent_theme()
+var _use_label: String = ""
+var _field_count := -1
+var _shown_side := -1
+var _icons := DrWeaponIcons.shared
 
 
 ## A key's name as the family writes a binding ("E").
@@ -108,6 +112,7 @@ static func key_text(physical: Key) -> String:
 
 
 func bind(p_game: DrGame, p_player: DrPlayer) -> void:
+	_use_label = use_label()
 	game = p_game
 	player = p_player
 
@@ -314,45 +319,6 @@ func _build_bar() -> void:
 	_root.add_child(_bar_fill)
 
 
-func _process(delta: float) -> void:
-	present_blind(delta)
-
-	if game == null or game.config == null or _root == null:
-		return
-
-	var left := game.seconds_left()
-	# No clock between rounds or while waiting: a plate reading 0:00 over "between rounds"
-	# says the same thing twice. Red for the last ten seconds.
-	var running := game.phase != DrGame.Phase.IDLE and game.sides_are_playable()
-	strip.show_clock(
-		GSScoreStrip.clock_text(left) if running else "", left <= LOW_CLOCK_SEC, _phase_line()
-	)
-	_course.text = str((game.stage.doc if game.stage != null else {}).get("name", ""))
-
-	var side := game.team_of(player.player_id) if player != null else 0
-	var in_round := game.phase != DrGame.Phase.IDLE
-	_role.text = game.side_name(side).trim_suffix("s").to_upper() if in_round and side != 0 else ""
-	_role.add_theme_color_override("font_color", game.side_colour(side).lightened(0.25))
-
-	if player != null and player.health != null and player.at_end and player.is_alive():
-		vitals.show_vitals(player.health.health, player.health.max_health)
-		vitals.visible = true
-	else:
-		vitals.visible = false
-
-	_draw_ammo()
-
-	var running_now := game.alive_on(DrGame.RUNNERS)
-	var pressing := game.alive_on(DrGame.ACTIVATORS)
-	if changed(FIELD_LINE, running_now * 1000 + pressing):
-		_field.text = "%d running · %d at the buttons" % [running_now, pressing]
-
-	_draw_traps(side)
-	_draw_bar(side)
-
-	tick_shout(delta)
-
-
 func is_blind() -> bool:
 	return player != null and is_instance_valid(player) and player.blinded
 
@@ -382,113 +348,9 @@ func _phase_line() -> String:
 			return "between rounds"
 
 
-## The activator's traps, ready or spent, and the button in front of them.
-func _draw_traps(side: int) -> void:
-	_traps.text = ""
-	var looking := _trap_lines(side)
-
-	if looking < 0:
-		prompt.clear()
-	elif game.stage.trap_ready(looking, game.current_tick()):
-		prompt.theme = null
-		prompt.show_prompt(game.stage.trap_name(looking), use_label())
-	else:
-		if _spent == null:
-			_spent = spent_theme()
-		prompt.theme = _spent
-		prompt.show_prompt("%s — spent" % game.stage.trap_name(looking))
-
-
-## Fills the list down the right and returns the button the activator is looking at, or -1.
-## The prompt is set once a frame from that, so it redraws only when it changes.
-func _trap_lines(side: int) -> int:
-	if game.stage == null or side != DrGame.ACTIVATORS or player == null or player.at_end \
-			or not player.is_alive() or is_blind():
-		return -1
-
-	var tick := game.current_tick()
-
-	if game.phase != DrGame.Phase.RUN and game.phase != DrGame.Phase.COUNTDOWN:
-		return -1
-
-	var lines := PackedStringArray()
-
-	for index in range(game.stage.trap_count()):
-		var ready := game.stage.trap_ready(index, tick)
-		lines.append("%s  %s" % [game.stage.trap_name(index), "●" if ready else "○"])
-
-	_traps.text = "\n".join(lines)
-
-	return game.stage.button_for(player.eye_position(), player.aim_direction(),
-		game.config.button_reach, game.config.button_cone)
-
-
-## How far along the course a runner is: from the start line to the finish, along the line
-## between them. Hidden for an activator, at the end, and behind an admin's blind.
-func _draw_bar(side: int) -> void:
-	if _bar_fill == null or _bar_back == null:
-		return
-
-	var shown := player != null and side == DrGame.RUNNERS and game.stage != null \
-		and not game.stage.doc.is_empty() and game.phase != DrGame.Phase.IDLE \
-		and player.is_alive() and not is_blind()
-
-	_bar_back.visible = shown
-	_bar_fill.visible = shown
-
-	if not shown:
-		return
-
-	var from: Vector3 = (game.stage.doc["start"] as Dictionary)["at"]
-	var to: Vector3 = (game.stage.doc["finish"] as Dictionary)["at"]
-	var line := to - from
-	var along := (player.global_position - from).dot(line) / maxf(line.length_squared(), 0.01)
-	var fraction := 1.0 if player.finished else clampf(along, 0.0, 1.0)
-	_bar_fill.offset_right = -150.0 + 300.0 * fraction
-	_bar_fill.color = Color(0.98, 0.80, 0.30, 0.95) if player.finished \
-		else Color(0.40, 0.72, 0.95, 0.9)
-
-
 ## A hit the server confirmed for this player's shot: the marker, larger and red on a kill.
 func confirm_hit(killed: bool, headshot: bool) -> void:
 	if hit_marker != null:
 		hit_marker.flash(killed, headshot)
 
 
-## The counter, from the rig this player draws: the magazine and the reserve, low at a quarter
-## of a magazine; a melee weapon by its name alone; hidden unarmed, dead or blind.
-func _draw_ammo() -> void:
-	if ammo == null:
-		return
-
-	var rig: ZeeWeaponRig = null
-	if weapons_fn.is_valid():
-		rig = weapons_fn.call() as ZeeWeaponRig
-
-	var def := rig.current_def() if rig != null and is_instance_valid(rig) and rig.arsenal != null else null
-	var shown := def != null and player != null and is_instance_valid(player) and player.is_alive() \
-		and not is_blind()
-	ammo.visible = shown
-
-	if not shown:
-		ammo.clear()
-		weapon_icon.clear()
-		return
-
-	var sprite := DrWeaponIcons.shared.texture(def.id)
-	weapon_icon.show_icon(sprite, def.id)
-
-	var title := def.display_name if def.display_name != "" else String(def.id)
-	var held := rig.arsenal.current()
-
-	if def.ammo_type == &"" or held == null:
-		ammo.show_ammo(title, -1, -1)
-		return
-
-	var reserve := rig.arsenal.ammo().count(def.ammo_type)
-
-	if def.magazine > 0:
-		ammo.show_ammo(title, held.magazine, reserve,
-			float(held.magazine) <= float(def.magazine) * 0.25, def.infinite_reserve)
-	else:
-		ammo.show_ammo(title, reserve, -1, reserve <= 0, false)

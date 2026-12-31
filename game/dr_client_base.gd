@@ -47,7 +47,6 @@ var _offline: bool = true
 var _watch_id: int = -1
 
 var _slot: int = 0
-var _wheel: GSWeaponWheel
 
 ## The last whole second of the countdown a beep was played for.
 var _beeped: int = -1
