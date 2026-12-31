@@ -111,37 +111,18 @@ func _wire_server_events() -> void:
 	game.player_added.connect(_on_player_added)
 	game.player_removed.connect(_on_player_removed)
 	game.world_rebuilt.connect(_on_world_rebuilt)
-	game.round_began.connect(_on_round_began)
-	game.round_over.connect(_on_round_over)
-	game.phase_changed.connect(_on_phase_changed)
-	game.player_died.connect(_on_player_died)
-	game.side_changed.connect(func(id: StringName, side: int) -> void:
-		_broadcast(DrEvents.Kind.TEAM, DrEvents.write_team(session_of(id), side))
-	)
-	game.player_finished.connect(func(id: StringName, place: int, seconds: float) -> void:
-		_broadcast(DrEvents.Kind.FINISHED, DrEvents.write_finished(session_of(id), place, seconds))
-	)
-	game.trap_fired.connect(func(index: int, tick: int, by: StringName) -> void:
-		_broadcast(DrEvents.Kind.TRAP, DrEvents.write_trap(
-			index, tick, session_of(by) if by != &"" else 0))
-	)
-	# Here and not in the module, which is where mg-wipeout wired it: the net suite has no
-	# module, and an end arena whose handout reached nobody passed every other check.
-	game.player_armed.connect(announce_armed)
-	# To the shooter alone: a hit marker is that player's business.
-	game.hit_landed.connect(func(id: StringName, point: Vector3, killed: bool, headshot: bool) -> void:
-		var hit_peer := peer_for_player(session_of(id))
-		if hit_peer > 0:
-			_tell(hit_peer, DrEvents.Kind.HIT, DrEvents.write_hit(point, killed, headshot)))
-	# To the one who pressed, never broadcast: a refusal is that person's business.
-	game.button_refused.connect(func(id: StringName, why: String) -> void:
-		var peer_id := peer_for_player(session_of(id))
-		if peer_id > 0:
-			notice(peer_id, why)
-	)
-
+	game.round_began.connect(Callable(_dr_net, "began").bind(self))
+	game.round_over.connect(Callable(_dr_net, "over").bind(self))
+	game.phase_changed.connect(Callable(_dr_net, "phase").bind(self))
+	game.player_died.connect(Callable(_dr_net, "died").bind(self))
+	game.side_changed.connect(Callable(_dr_net, "side").bind(self))
+	game.player_finished.connect(Callable(_dr_net, "finished").bind(self))
+	game.trap_fired.connect(Callable(_dr_net, "trap").bind(self))
+	game.player_armed.connect(Callable(_dr_net, "armed").bind(self))
+	game.hit_landed.connect(Callable(_dr_net, "hit").bind(self))
+	game.button_refused.connect(Callable(_dr_net, "refused").bind(self))
 	if game.spectate != null:
-		game.spectate.view_changed.connect(_on_spectate_changed)
+		game.spectate.view_changed.connect(Callable(_dr_net, "spectate").bind(self))
 
 	DrHullView.wire_combat(game, net)
 	weapon_net.watch(game.weapon_layer)
@@ -530,50 +511,8 @@ func toy_count() -> int:
 
 # --- Server: the round -----------------------------------------------------
 
-func _on_round_began(number: int, _layout_id: StringName) -> void:
-	_broadcast(DrEvents.Kind.ROUND, DrEvents.write_round(number, true, 0))
-
-
-func _on_round_over(number: int, winner: int, why: String) -> void:
-	_broadcast(DrEvents.Kind.ROUND, DrEvents.write_round(number, false, winner, why))
-
-
-func _on_phase_changed(phase: int) -> void:
-	_broadcast(DrEvents.Kind.PHASE, DrEvents.write_phase(phase))
-
-
-func _on_player_died(player_id: StringName, by: StringName, why: StringName, weapon_id: StringName) -> void:
-	var who: DrPlayer = game.players.get(player_id) if game != null else null
-	_broadcast(DrEvents.Kind.DEATH, DrEvents.write_death(
-		session_of(player_id), session_of(by) if by != &"" else 0, why,
-		who.death if who != null else null, weapon_id
-	))
-
-
-## A view changed on the server. Told to its owner alone, because who somebody watches is private.
-func _on_spectate_changed(key: String) -> void:
-	var player_id := StringName(key)
-	if game == null or game.spectate == null or game.spectate.manager == null:
-		return
-
-	var session_id := session_of(player_id)
-	var peer_id := peer_for_player(session_id)
-
-	if peer_id <= 0 or not _ready_peers.has(peer_id):
-		return
-
-	var view := game.spectate.manager.view(String(player_id))
-	var target := session_of(StringName(view.target)) if view.target != "" else 0
-	var killer := session_of(StringName(view.killer)) if view.killer != "" else 0
-
-	_tell(peer_id, DrEvents.Kind.SPECTATE, DrEvents.write_spectate(
-		session_id, int(view.mode), target, killer, view.death_position
-	))
-
-
-## Says what somebody was handed.
 func announce_armed(player_id: StringName, weapon_id: StringName) -> void:
-	_broadcast(DrEvents.Kind.ARMED, DrEvents.write_armed(session_of(player_id), weapon_id))
+	_dr_net.armed(player_id, weapon_id, self)
 
 
 # --- Server: the tick ------------------------------------------------------
@@ -626,12 +565,12 @@ func receive_input(peer_id: int, payload: PackedByteArray) -> GSResult:
 ## and both are nobody else's business — a broadcast refusal is a punishment announced to
 ## everybody.
 func notice(peer_id: int, text: String) -> void:
-	_tell(peer_id, DrEvents.Kind.NOTICE, DrEvents.write_notice(text))
+	_dr_net.notice(peer_id, text, self)
 
 
 ## One routed line to one peer. What [GSGameServices] sends through, via the link.
 func send_chat(peer_id: int, wire: Dictionary) -> void:
-	_tell(peer_id, DrEvents.Kind.CHAT, DrEvents.write_chat(wire))
+	_dr_net.chat(peer_id, wire, self)
 
 
 ## A voice frame, in whichever direction.
@@ -648,39 +587,8 @@ func receive_voice(peer_id: int, payload: PackedByteArray) -> GSResult:
 # --- Server: what a joining peer is told -----------------------------------
 
 func _on_request(message: GSNetMessage) -> void:
-	var ask := message as DrRequest
-
-	if ask == null or net == null or not net.is_server:
-		return
-
-	# [b]From the message, which gs-net stamped from the TRANSPORT.[/b] A peer id inside a
-	# body is a claim; `sender_peer_id` is what the socket said, which is the only version
-	# of it a server may act on.
-	var peer_id := ask.sender_peer_id
-
-	match ask.kind:
-		DrEvents.Ask.READY:
-			_admit(peer_id)
-		DrEvents.Ask.SAY:
-			var said := DrEvents.read_say(ask.reader())
-
-			if bool(said["ok"]):
-				# Emitted rather than acted on: everything about what a line means is
-				# [GSChatRouter]'s, and the router is the module's.
-				say_requested.emit(
-					peer_id, StringName(str(said["channel"])), str(said["text"])
-				)
-		DrEvents.Ask.SPECTATE:
-			var step := DrEvents.read_ask_spectate(ask.reader())
-
-			if bool(step["ok"]):
-				_spectate_step(peer_id, int(step["direction"]))
-		DrEvents.Ask.ROAM:
-			_spectate_roam(peer_id)
-		DrEvents.Ask.FLASHLIGHT:
-			var _switched := game.toggle_flashlight(player_key(player_for_peer(peer_id)))
-		DrEvents.Ask.DROP_WEAPON:
-			var _thrown := game.weapon_layer.throw_for(player_key(player_for_peer(peer_id)))
+	if message is DrRequest:
+		_dr_net.request(self, message)
 
 
 ## Somebody who is out asked to look at somebody else. The server's list, the server's rule.
@@ -876,155 +784,15 @@ func _ask(kind: int, body: PackedByteArray) -> void:
 	_dr_net.ask(self, kind, body)
 
 
-## A death: the fall goes on the player before anybody hears of it, so the client that draws it
-## reads the server's pick.
-func _apply_death(reader: GSNetReader) -> void:
-	var death := DrEvents.read_death(reader)
-
-	if not bool(death["ok"]):
-		return
-	var fell: DrPlayer = game.players.get(player_key(int(death["player_id"]))) \
-		if game != null else null
-	if fell != null and death.has("death"):
-		fell.death = death["death"]
-	death_received.emit(
-		int(death["player_id"]), int(death["by"]), death["why"], death["weapon_id"]
-	)
-
-
-## A weapon dealt, noted on the player here rather than by whoever listens, so every client draws
-## the gun in a watched player's hand: see `DrPlayer.dealt`.
-func _apply_armed(reader: GSNetReader) -> void:
-	var armed := DrEvents.read_armed(reader)
-
-	if not bool(armed["ok"]):
-		return
-	var dealt_to: DrPlayer = game.players.get(player_key(int(armed["player_id"]))) \
-		if game != null else null
-	if dealt_to != null:
-		dealt_to.note_dealt(armed["weapon_id"], game.round_number)
-	armed_received.emit(int(armed["player_id"]), armed["weapon_id"])
-
-
 func _on_event(message: GSNetMessage) -> void:
-	var event := message as DrEvent
+	if message is DrEvent:
+		_dr_net.event(self, message)
 
-	if event == null or game == null or net == null or net.is_server:
-		return
 
-	var reader := event.reader()
-
-	if weapon_net.apply(event.kind, reader, game.weapon_layer):
-		return
-
-	match event.kind:
-		DrEvents.Kind.HELLO:
-			_apply_hello(reader)
-		DrEvents.Kind.STAGE:
-			_apply_stage(reader)
-		DrEvents.Kind.TOYS:
-			var told := DrEvents.read_toys(reader)
-			if bool(told["ok"]):
-				_apply_toys(told)
-		DrEvents.Kind.JOIN:
-			_apply_join(reader)
-		DrEvents.Kind.LEAVE:
-			var session_id := DrEvents.read_player(reader)
-			_release_entity(session_id)
-			game.remove_player(player_key(session_id))
-			roster_changed.emit(session_id)
-		DrEvents.Kind.TEAM:
-			var side := DrEvents.read_team(reader)
-
-			if bool(side["ok"]):
-				var id := player_key(int(side["player_id"]))
-				game.sides[id] = int(side["team"])
-
-				if game.players.has(id):
-					(game.players[id] as DrPlayer).team = int(side["team"])
-
-				roster_changed.emit(int(side["player_id"]))
-		DrEvents.Kind.CLOCK:
-			_apply_clock(reader)
-		DrEvents.Kind.ROUND:
-			var round_info := DrEvents.read_round(reader)
-
-			if bool(round_info["ok"]):
-				game.round_number = int(round_info["round"])
-
-				if bool(round_info["began"]):
-					game.phase_elapsed = 0.0
-					game.run_elapsed = 0.0
-
-					# Every trap home: the presses were last round's.
-					if game.stage != null:
-						game.stage.reset_traps()
-
-				round_changed.emit(
-					int(round_info["round"]),
-					bool(round_info["began"]),
-					int(round_info["winner"]),
-					str(round_info["why"])
-				)
-		DrEvents.Kind.PHASE:
-			var moved := DrEvents.read_phase(reader)
-
-			if bool(moved["ok"]):
-				game.phase = int(moved["phase"])
-				game.phase_elapsed = 0.0
-
-				if game.stage != null:
-					game.stage.gate_closed = game.phase == game.Phase.COUNTDOWN \
-						or game.phase == game.Phase.IDLE
-
-				phase_received.emit(int(moved["phase"]))
-		DrEvents.Kind.DEATH:
-			_apply_death(reader)
-		DrEvents.Kind.HIT:
-			var hit := DrEvents.read_hit(reader)
-
-			if bool(hit["ok"]):
-				hit_received.emit(hit["point"], bool(hit["killed"]), bool(hit["headshot"]))
-		DrEvents.Kind.ARMED:
-			_apply_armed(reader)
-		DrEvents.Kind.CHAT:
-			var wire := DrEvents.read_chat(reader)
-
-			if bool(wire["ok"]):
-				chat_received.emit(wire)
-		DrEvents.Kind.NOTICE:
-			var text := DrEvents.read_notice(reader)
-
-			if bool(text["ok"]):
-				notice_received.emit(str(text["text"]))
-		DrEvents.Kind.SPECTATE:
-			var view := DrEvents.read_spectate(reader)
-
-			if bool(view["ok"]) and game.spectate != null:
-				game.spectate.apply_view(
-					player_key(int(view["viewer"])),
-					int(view["mode"]),
-					player_key(int(view["target"])) if int(view["target"]) != 0 else &"",
-					player_key(int(view["killer"])) if int(view["killer"]) != 0 else &"",
-					view["death_at"]
-				)
-				spectate_received.emit(
-					int(view["viewer"]), int(view["mode"]), int(view["target"])
-				)
-		DrEvents.Kind.FINISHED:
-			var done := DrEvents.read_finished(reader)
-
-			if bool(done["ok"]):
-				finished_received.emit(int(done["player_id"]), int(done["place"]), float(done["seconds"]))
-		DrEvents.Kind.TRAP:
-			var pressed := DrEvents.read_trap(reader)
-
-			if bool(pressed["ok"]) and game.stage != null \
-					and int(pressed["index"]) < game.stage.trap_count():
-				var by := int(pressed["by"])
-				game.apply_trap_fired(int(pressed["index"]), int(pressed["tick"]),
-					player_key(by) if by != 0 else &"")
-				trap_received.emit(int(pressed["index"]), int(pressed["tick"]), by)
+func _read_toys(reader: GSNetReader) -> void:
+	var told := DrEvents.read_toys(reader)
+	if bool(told["ok"]):
+		_apply_toys(told)
 
 
 func _apply_hello(reader: GSNetReader) -> void:
@@ -1214,21 +982,6 @@ func _claim_local_player() -> void:
 		"session": local_player_id, "net_id": mine.identity.net_id,
 	})
 	var _changed := net.registry.change_owner(mine.identity.net_id, claimed)
-
-
-func _apply_clock(reader: GSNetReader) -> void:
-	var clock := DrEvents.read_clock(reader)
-
-	if not bool(clock["ok"]):
-		return
-
-	game.round_number = int(clock["round"])
-	game.phase_elapsed = float(clock["elapsed"])
-	game.run_elapsed = float(clock["run_elapsed"])
-	game.phase = int(clock["phase"])
-	game.remote_runners = int(clock["runners"])
-	game.remote_activators = int(clock["activators"])
-	game.remote_playable = bool(clock["playable"])
 
 
 # --- Reporting -------------------------------------------------------------

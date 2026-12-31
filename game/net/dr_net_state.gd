@@ -32,13 +32,15 @@ const RUNNING: PackedInt64Array = [DrGame.Phase.RUN, DrGame.Phase.SHOWDOWN]
 
 ## The weapon slot, the use key and the aim of the command being sent.
 var _held: Array[Variant] = [0, false, false]
+var Death: Script = GSPlayerDeath
+var CHAT_KINDS = GSChatMessage.KIND_NAMES
 var _dr_net: Object = DrSeatWire.net
 var _event_type: Script = DrEvent
 var _request_type: Script = DrRequest
 
 ## How often the round clock and its numbers go out, in ticks: twice a second, because they only
 ## change when somebody finishes or a second passes. The client advances the clock between messages
-## (see [method _apply_clock]).
+## The native bridge advances it between messages.
 const CLOCK_EVERY := 32
 
 ## The client has been told who it is. [param player_id] is the session id.
