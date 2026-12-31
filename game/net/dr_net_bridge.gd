@@ -591,37 +591,6 @@ func _on_request(message: GSNetMessage) -> void:
 		_dr_net.request(self, message)
 
 
-## Somebody who is out asked to look at somebody else. The server's list, the server's rule.
-##
-## [b]A refusal goes back as a notice rather than being dropped.[/b] "This server only lets
-## you watch your own side" is the answer to a key that did nothing, and a key that silently
-## does nothing is reported as broken.
-func _spectate_step(peer_id: int, direction: int) -> void:
-	var session_id := player_for_peer(peer_id)
-
-	if session_id == 0 or game.spectate == null:
-		return
-
-	var moved: GSResult = game.spectate.step(player_key(session_id), direction)
-
-	if not moved.ok:
-		notice(peer_id, moved.error.message)
-
-
-## Somebody who is out pressed the free-roam key. The mode is the server's; the refusal
-## ("Free roam is off on this server") goes back as a notice, like a refused step.
-func _spectate_roam(peer_id: int) -> void:
-	var session_id := player_for_peer(peer_id)
-
-	if session_id == 0 or game.spectate == null:
-		return
-
-	var toggled: GSResult = game.spectate.toggle_roam(player_key(session_id))
-
-	if not toggled.ok:
-		notice(peer_id, toggled.error.message)
-
-
 ## Everything in the world, to one peer, once its own copy exists.
 ##
 ## [b]On READY and not on connect, and the difference is a whole join's worth of
@@ -766,12 +735,12 @@ func ask_drop_weapon() -> void:
 
 ## Out, and asking for the free camera, or back onto a player from it.
 func ask_roam() -> void:
-	_ask(DrEvents.Ask.ROAM, DrEvents.write_ask_roam())
+	_dr_net.ask_roam(self)
 
 
 ## Out, and asking to watch somebody else: +1 next, -1 previous, 0 the other camera.
 func ask_spectate(direction: int) -> void:
-	_ask(DrEvents.Ask.SPECTATE, DrEvents.write_ask_spectate(direction))
+	_dr_net.ask_spectate(self, direction)
 
 
 ## Sends one encoded voice packet to the server. Client side.
