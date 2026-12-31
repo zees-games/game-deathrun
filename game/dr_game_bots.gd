@@ -1,4 +1,4 @@
-extends Node3D
+extends GSSimDeathrunGameNode
 
 ## The stand-in runners' and activators' perception and path helpers, split out of `dr_game.gd` to keep it under the size budget. No `class_name`; the world extends this.
 

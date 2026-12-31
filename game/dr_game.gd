@@ -1017,28 +1017,6 @@ func _decide(winner: int, why: String) -> void:
 
 # --- The traps ---------------------------------------------------------------
 
-## Each activator's hand on the buttons: a press is the use key going down near one.
-##
-## [b]An edge, made here from the held state[/b], as mg-wipeout made its grab: the key rides in
-## every input packet, and a press sent as a reliable request would arrive a round trip after
-## the key, which on a trap is a runner who was in it and now is not.
-func _advance_buttons() -> void:
-	var pressing := _watch.presses(players, sides)
-
-	if pressing.is_empty():
-		return
-
-	var ids := players.keys()
-
-	for seat in pressing:
-		var player: DrPlayer = players[ids[seat]]
-		var index := stage.button_for(player.eye_position(), player.aim_direction(),
-			config.button_reach, config.button_cone)
-
-		if index >= 0:
-			var _fired := press(index, ids[seat])
-
-
 ## Fires trap [param index] for [param by], now, if it can be. What a button does, and what a
 ## suite and an admin do directly.
 func press(index: int, by: StringName) -> bool:
@@ -1074,53 +1052,6 @@ func apply_trap_fired(index: int, tick: int, by: StringName = &"") -> void:
 
 	stage.set_fired(index, tick)
 	pressed_by[index] = by
-
-
-## What the course did to everybody this tick: the traps, the pits, the drop and the finish.
-##
-## [b]A height comparison for the drop, not a trigger volume,[/b] as gs-timer and mg-wipeout
-## both say: something falling fast crosses a thin trigger between two ticks without ever being
-## inside it.
-func _watch_course() -> void:
-	if stage == null or stage.doc.is_empty() or phase == Phase.IDLE:
-		return
-
-	var seen := _watch.look(stage, players, sides, _tick)
-
-	if seen.is_empty():
-		return
-
-	var ids := players.keys()
-
-	for row in range(0, seen.size(), DrWatch.STRIDE):
-		# A death can decide the round, and gs-match can end it inside the call: nothing after
-		# that is this round's.
-		if phase == Phase.IDLE:
-			return
-
-		var id: StringName = ids[seen[row]]
-		var player: DrPlayer = players.get(id)
-
-		if player != null and player.is_alive() and not player.watching:
-			_on_seen(id, player, seen[row + 1], seen[row + 2])
-
-
-## Acts on one thing the course did to [param player]; [param value] is the trap that killed them.
-func _on_seen(id: StringName, player: DrPlayer, what: int, value: int) -> void:
-	match what:
-		DrWatch.Seen.FELL:
-			_kill(player, _credited(player), DIED_FELL)
-		DrWatch.Seen.SENT:
-			_on_sent(id, player)
-		DrWatch.Seen.TRAP:
-			_kill(player, value, DIED_TRAP)
-		DrWatch.Seen.PIT:
-			_kill(player, _credited(player), DIED_PIT)
-		DrWatch.Seen.FINISH:
-			if phase == Phase.RUN or phase == Phase.SHOWDOWN:
-				_finish(player)
-		DrWatch.Seen.ASK:
-			_on_course_asked(id, player)
 
 
 ## A teleport already moved them, inside their own tick (DrPlayer._after_tick: the same on a predicting client); what is
@@ -1323,15 +1254,6 @@ func _disarm(player: DrPlayer) -> void:
 
 
 # native-twin: GSSimArmedTurn.run
-func _advance_weapons() -> void:
-	_clock.grace(self)
-	if combat == null or _who == null or (phase != Phase.RUN and phase != Phase.SHOWDOWN):
-		return
-	weapon_layer.tick()
-	if _turn != null and physics != null:
-		_turn.run(self, _who.armed(players, &"at_end"), stage.toys if authoritative and stage != null else null, physics.layer_mask(&"world"), _own_command)
-
-
 ## What a shot does to the toys. A subclass may answer its own, here and in the hooks below: gs-sim calls one only when a
 ## class overrides it, and does the work itself otherwise.
 # native-twin: GSSimArmedTurn.toys
@@ -1356,30 +1278,6 @@ func weapon_command_for(player: DrPlayer) -> GSWeaponCommand:
 
 # --- The tick ---------------------------------------------------------------
 
-func _physics_process(delta: float) -> void:
-	if not authoritative or match_node == null or external_tick:
-		return
-
-	simulate(delta)
-
-
-## One tick, counted by this world. What an offline client and the suite use.
-func simulate(delta: float) -> void:
-	_tick += 1
-
-	if hold_clock.is_valid() and hold_clock.call():
-		_step_bodies_only(delta)
-		return
-
-	_step(delta)
-
-
-## A tick under a cover: the bodies move, nothing else happens. A body that is not alive or is
-## watching is left alone, as in [method _step].
-func _step_bodies_only(delta: float) -> void:
-	_rows.tick(players, _tick, delta)
-
-
 ## Everybody's movement tick one player at a time, for a script that overrides a step of the walk ([DrRows] takes them
 ## all at once else). Nobody out is simulated: a body left to fall would fall for the rest of the round, and one standing
 ## in a corridor would be a body the next runner collides with.
@@ -1391,77 +1289,32 @@ func _on_walks_asked(delta: float) -> void:
 			step_against_view(id, _tick, player.simulate.bind(_tick, delta))
 
 
-## One tick, numbered by the netcode. What the bridge uses. The step is still a fixed
-## `1 / tick_rate`; a simulation stepped by a frame's delta runs differently on a bad second.
-func tick_once(tick: int) -> void:
-	if match_node == null:
-		return
-
-	_tick = tick
-	_step(delta_for_tick())
-
-
 func current_tick() -> int:
 	return _tick
 
 
-## The phase clock and the round check, which run every tick, are gs-sim's.
-static var _clock: RefCounted = GSNativeHooks.make(&"GSSimRoundClock", "no round moves on")
 ## A tick of everybody's guns.
 var _turn: RefCounted = GSNativeHooks.make(&"GSSimArmedTurn", "nobody can fire")
 ## A subclass wrote its own [method weapon_command_for].
 var _own_command: bool = DrNative.overridden(self, "dr_game.gd", ["weapon_command_for"], "everybody's buttons")
 
 
-## Each part of the tick is a `dr.*` span ([GSFrameCost]: free while no profiler listens), so a
-## bench pins a slow tick on one of them and not on "physics scripts".
-func _step(delta: float) -> void:
-	if _clock == null:
-		return
-	var t := GSFrameCost.now()
-	_clock.deathrun(self, delta, _who)
-	GSFrameCost.add(&"dr.phase", t)
-
-	t = GSFrameCost.now()
-	if stage != null:
-		stage.pose_at(_tick)
-	GSFrameCost.add(&"dr.pose", t)
-
-	t = GSFrameCost.now()
-	_drive_bots()
-	GSFrameCost.add(&"dr.bots", t)
-
-	t = GSFrameCost.now()
-	_rows.tick(players, _tick, delta)
-	GSFrameCost.add(&"dr.players", t)
-
-	t = GSFrameCost.now()
-	_advance_flashlights()
-	_advance_buttons()
-	GSFrameCost.add(&"dr.buttons", t)
-
-	t = GSFrameCost.now()
-	_watch_course()
-	GSFrameCost.add(&"dr.watch_course", t)
-
-	t = GSFrameCost.now()
-	_advance_weapons()
-	if authoritative:
-		_advance_toys(delta)
-	if combat != null:
-		combat.tick(_tick, delta)
-	GSFrameCost.add(&"dr.combat", t)
-
-	t = GSFrameCost.now()
-	if spectate != null:
-		spectate.advance(_tick)
-
-	if sides_are_playable() or phase != Phase.IDLE:
-		match_node.tick(_tick)
-	GSFrameCost.add(&"dr.match", t)
+var _movement: Object = DrPlayer.ticker
+var _dr_bot_profile: GSBotProfile = null
+var _usual_reaction: float = 0.0
+var _starts_lit := false
 
 
-# --- The flashlight --------------------------------------------------------------
+func _bind_bot_profile() -> GSBotProfile:
+	_usual_reaction = _MEDIUM_BOT.reaction
+	_dr_bot_profile = GSBotSettings.of(self).profile
+	return _dr_bot_profile
+
+
+func _bind_course_light(course_id: String) -> void:
+	_flashlight_course = course_id
+	_starts_lit = DrFlashlight.starts_on(flashlight_conf(), course_id)
+
 
 ## The flashlight config, made on first use.
 func flashlight_conf() -> GSFlashlightConfig:
@@ -1470,19 +1323,6 @@ func flashlight_conf() -> GSFlashlightConfig:
 		flashlight_binder = DrFlashlight.make_binder(flashlight_config)
 		GSLog.result(CHANNEL, "flashlight config", flashlight_binder.load_layers())
 	return flashlight_config
-
-
-## A new course sets everybody's light by its mood (dark ones start lit). Server side.
-func _advance_flashlights() -> void:
-	if not authoritative:
-		return
-
-	var cfg := flashlight_conf()
-	var course_id := String(course_doc.get("id", ""))
-
-	var again := course_id != _flashlight_course
-	_flashlight_course = course_id
-	_watch.light(players, DrFlashlight.starts_on(cfg, course_id), again)
 
 
 ## A living player in the round switches their light, runner or activator. Refused for somebody out, and where the course or the config disallows it. Server side.
@@ -1495,18 +1335,6 @@ func toggle_flashlight(id: StringName) -> bool:
 
 	player.flashlight = not player.flashlight
 	return true
-
-
-## Everybody against the course's toys, after they moved: a walk into a ball sends it on; then
-## the box's own tick (the awake cap, the lost sent home). Server side.
-func _advance_toys(delta: float) -> void:
-	if stage == null or stage.toys == null or stage.toys.count() == 0:
-		return
-	if _toy_push == null:
-		_watch.push_toys(players, stage.toys)
-	else:
-		_on_push_asked()
-	stage.toys.advance(delta)
 
 
 ## The toys pushed by a subclass's own [member _toy_push].
@@ -1546,26 +1374,6 @@ func set_tick_rate(rate: int) -> bool:
 ## What a stand-in does. A runner follows the document's route; an activator walks to the button of the trap the runners
 ## are about to reach and presses it when one is in it; either, at the end, fights. gs-sim steers them all in one call,
 ## and leaves the fights and whatever a world's own hook steers to the loop here.
-func _drive_bots() -> void:
-	_bot_native().begin(stage, _MEDIUM_BOT.reaction, _tick)
-	var when := DrBotTable.When.ROUND
-
-	if phase == Phase.COUNTDOWN:
-		when = DrBotTable.When.COUNTDOWN
-	elif phase == Phase.IDLE:
-		when = DrBotTable.When.STAND
-
-	var left := _bot_native().drive(players, sides, when)
-
-	if left.is_empty():
-		return
-
-	var ids := players.keys()
-
-	for seat in left:
-		_on_bot_asked(ids[seat], players[ids[seat]])
-
-
 ## One stand-in the library leaves to the script.
 func _on_bot_asked(id: StringName, player: DrPlayer) -> void:
 	var command := GSFpsCommand.new()
