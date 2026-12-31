@@ -954,11 +954,6 @@ func _pointer_ours() -> bool:
 # --- The frame -------------------------------------------------------------
 
 ## Puts this game's three buttons and the slot onto a command.
-func _stamp(command: GSFpsCommand) -> void:
-	if _client_frame != null:
-		_client_frame.stamp_deathrun(self, command, _stamp_buttons)
-
-
 ## A hit the server confirmed for this player's shot: the marker, and zee's red burst on the body
 ## at the server's point (`ZeeShotFx.play_body_hit`, by `has_method` for an older shell's zee;
 ## it skips a burst its own presentation ray already drew).

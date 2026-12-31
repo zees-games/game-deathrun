@@ -1,4 +1,4 @@
-extends CharacterBody3D
+extends GSSimDeathrunPlayer
 
 const DrConfig := preload("dr_config.gd")
 const DrController := preload("dr_controller.gd")
@@ -29,6 +29,7 @@ const ROSTER_WALK := "res://addons/gs_player_controller/fp/nodes/gs_fps_roster_w
 ## gs-player-controller's roster walk (its API 79), one for all players, while `native_walk` is on. Null on an older addon.
 static var walk: RefCounted = null
 static var _walk_looked := false
+var _roster_walk: RefCounted = null
 
 @export var player_id: StringName = &"local"
 @export var display_name: String = "Player"
@@ -187,6 +188,13 @@ var player_key: String:
 
 
 func _ready() -> void:
+	if config != null and config.native_walk:
+		if not _walk_looked:
+			_walk_looked = true
+			if ResourceLoader.exists(ROSTER_WALK):
+				walk = (load(ROSTER_WALK) as GDScript).new()
+		_roster_walk = walk
+
 	controller = DrController.new()
 	controller.name = "Controller"
 	controller.tick_rate = tick_rate
@@ -303,80 +311,6 @@ static func jump_reach(config: DrConfig, rise: float = 0.0) -> float:
 var command_stamp: Callable = Callable()
 
 
-func simulate(tick: int, delta: float) -> void:
-	if before_tick(delta):
-		step_controller(tick, delta, true)
-
-
-## Takes the input of a tick, and whether this body may move at all: one the load gate froze does not. The roster's
-## rows ask it of a player with a sampler.
-# native-twin: GSSimWipeoutAfter.keys
-func before_tick(delta: float) -> bool:
-	if is_inside_tree() and not can_process():
-		return false
-
-	if sampler != null:
-		# Settling under the cover runs the body with its input off (falls, lands, no keys).
-		var gate := GSLoadGate.of(self) if is_inside_tree() else null
-
-		if gate == null or gate.is_open():
-			_keys.keys(self, delta)
-		else:
-			controller.apply_command(GSFpsCommand.new())
-
-	return true
-
-
-## The motor's tick at the weapon's ADS pace while the rig says it is aimed. The server, offline and a predicting client all come through here
-## and read the same rig rule, so the prediction agrees. The top speed is scaled for the one tick and put back (the tunables are shared).
-## [param served]: the server's own tick, which may go through [member walk]. A client's replay never does.
-func step_controller(tick: int, delta: float, served: bool = false) -> void:
-	_before_tick(tick)
-	var rig := _rig()
-	var scale := rig.ads_move_scale() if rig != null else 1.0
-
-	if controller.tunables == null or scale >= 1.0:
-		_tick_controller(tick, delta, served)
-		return
-
-	var kept := controller.tunables.max_speed
-	controller.tunables.max_speed = kept * clampf(scale, 0.05, 1.0)
-	_tick_controller(tick, delta, served)
-	controller.tunables.max_speed = kept
-
-
-func _tick_controller(tick: int, delta: float, served: bool) -> void:
-	var walking := served and config != null and config.native_walk
-	if walking and not _walk_looked:
-		_walk_looked = true
-		if ResourceLoader.exists(ROSTER_WALK):
-			walk = (load(ROSTER_WALK) as GDScript).new()
-	if walk == null or not walking:
-		controller.simulate_tick(tick, delta)
-		return
-	var _walked: bool = walk.call(&"tick", controller, tick, delta)  # perf-lint: allow dynamic_call an addon script older pins lack
-
-
-## Before the motor: the course where it is on this tick.
-func _before_tick(tick: int) -> void:
-	if stage != null and is_instance_valid(stage):
-		stage.pose_at(tick)
-
-
-## After the motor: what the course does to whoever is standing on it.
-##
-## [b]The carry, and nothing else.[/b] mg-wipeout also bounced and knocked here; a trap here
-## kills, and a death is the server's decision ([DrGame]), never a client's prediction. The
-## carry writes the STATE and the node together: the controller starts its next tick from
-## `state.position`, so a displacement applied only to the node is undone by the very next
-## move — mg-smash-copter found that as a player riding a platform for one frame each tick.
-func _after_tick(tick: int, _state: GSFpsState) -> void:
-	if stage != null and is_instance_valid(stage):
-		stage.after_player(ticker, self, tick)
-	else:
-		ticker.stand(self)
-
-
 ## Whether [method _after_tick] runs at the end of each of the controller's ticks: not while the roster's rows answer
 ## for everybody at once (`DrRows`).
 func setup_ticks(on: bool) -> void:
@@ -391,10 +325,6 @@ func setup_ticks(on: bool) -> void:
 
 ## gs-sim's `GSSimDeathrunTick`: what the course does to whoever has just moved. It holds nothing, so one serves all.
 static var ticker: Object = GSNativeHooks.make(&"GSSimDeathrunTick", "carry and teleport pads")
-
-## Reads this machine's keys onto the controller: what mg-wipeout uses, and nothing in it is a wipeout's own.
-static var _keys: Object = GSNativeHooks.make(&"GSSimWipeoutAfter", "the keys move nobody")
-
 
 ## Puts [param state] where a teleport sends it: the spot, the heading, the air (a pad is not
 ## ground, and `ground_id` would carry them with the floor they left), and either no velocity
