@@ -77,34 +77,12 @@ func _check_command_codec() -> void:
 	_check(viewed.view_lag_q == -1 and viewed.view_back == -1, "a silent player's command names no view")
 
 
-## Every encoder against its decoder. Nothing checks that two ends of a serialisation are
-## inverses for you: gs-moderation once wrote "voice muted" and read back a warning.
+## The command's own fields, an event with a course-sized body, and every kind's field width.
+## The event bodies are gs-sim's (deathrun_port/net): headless_net reads them at the far end.
 func _test_the_codec() -> void:
-	_section("every event decodes to what was encoded")
+	_section("the command and every kind fit the wire")
 
 	_check_command_codec()
-
-	var hello := DrEvents.read_hello(GSNetReader.new(DrEvents.write_hello(SESSION, 64, 1234, 5.0, 300.0)))
-	_check(bool(hello["ok"]) and int(hello["player_id"]) == SESSION
-		and absf(float(hello["round_seconds"]) - 300.0) < 0.1
-		and absf(float(hello["countdown_seconds"]) - 5.0) < 0.01, "HELLO", str(hello))
-	var long_hello := DrEvents.read_hello(GSNetReader.new(DrEvents.write_hello(SESSION, 64, 1234, 600.25, 300.0)))
-	_check(absf(float(long_hello["countdown_seconds"]) - 600.25) < 0.001,
-		"a countdown past the old two-minute wire ceiling arrives whole", str(long_hello))
-
-	# The round clock has no ceiling: a round of two hours (the old wire was 0..1800 s and clamped).
-	var big_hello := DrEvents.read_hello(GSNetReader.new(DrEvents.write_hello(SESSION, 64, 1234, 5.0, 7200.0)))
-	_check(absf(float(big_hello["round_seconds"]) - 7200.0) < 0.001, "a 7200 s round arrives whole, not clamped to 1800", str(big_hello))
-	var big_clock := DrEvents.read_clock(GSNetReader.new(DrEvents.write_clock(1, 5000.5, 4000.25, DrGame.Phase.SHOWDOWN, 3, 1, true)))
-	_check(absf(float(big_clock["elapsed"]) - 5000.5) < 0.001 and absf(float(big_clock["run_elapsed"]) - 4000.25) < 0.001,
-		"a clock past 1800 s arrives whole", str(big_clock))
-	var big_fin := DrEvents.read_finished(GSNetReader.new(DrEvents.write_finished(SESSION, 1, 3601.5)))
-	_check(absf(float(big_fin["seconds"]) - 3601.5) < 0.001, "a finish time past 1800 s arrives whole", str(big_fin))
-
-	var doc := DrCatalogue.practice()
-	var stage := DrEvents.read_stage(GSNetReader.new(DrEvents.write_stage(DrCourseDoc.encode(doc))))
-	var decoded := DrCourseDoc.decode(stage["encoded"]) if bool(stage["ok"]) else GSResult.fail(GSError.CODE_PARSE, "no stage")
-	_check(decoded.ok and DrCourseDoc.digest(decoded.value) == DrCourseDoc.digest(doc), "STAGE carries the document whole")
 
 	var big_body := PackedByteArray()
 	big_body.resize(30000)
@@ -113,26 +91,6 @@ func _test_the_codec() -> void:
 	var arrived := preload("res://game/net/dr_event.gd").new()
 	arrived._read(GSNetReader.new(sent.to_bytes()))
 	_check(arrived.body.size() == big_body.size(), "an event carries a course-sized body (30 KB), not just 4 KB", str(arrived.body.size()))
-
-	var join := DrEvents.read_join(GSNetReader.new(DrEvents.write_join(SESSION, 9, "Ada", DrGame.ACTIVATORS, null)))
-	_check(bool(join["ok"]) and int(join["team"]) == DrGame.ACTIVATORS, "JOIN carries the side", str(join.get("team")))
-
-	var round_info := DrEvents.read_round(GSNetReader.new(DrEvents.write_round(3, false, DrGame.RUNNERS, "the runners got the activator")))
-	_check(bool(round_info["ok"]) and int(round_info["winner"]) == DrGame.RUNNERS
-		and str(round_info["why"]) == "the runners got the activator", "ROUND carries the winning side and the sentence")
-
-	var finished := DrEvents.read_finished(GSNetReader.new(DrEvents.write_finished(SESSION, 2, 61.25)))
-	_check(bool(finished["ok"]) and int(finished["place"]) == 2 and absf(float(finished["seconds"]) - 61.25) < 0.01,
-		"FINISHED", str(finished))
-
-	var trap := DrEvents.read_trap(GSNetReader.new(DrEvents.write_trap(4, 98765, SESSION)))
-	_check(bool(trap["ok"]) and int(trap["index"]) == 4 and int(trap["tick"]) == 98765 and int(trap["by"]) == SESSION,
-		"TRAP carries the trap, the tick it went on, and who", str(trap))
-
-	var clock := DrEvents.read_clock(GSNetReader.new(DrEvents.write_clock(2, 12.5, 40.25, DrGame.Phase.SHOWDOWN, 3, 1, true)))
-	_check(bool(clock["ok"]) and int(clock["phase"]) == DrGame.Phase.SHOWDOWN
-		and absf(float(clock["run_elapsed"]) - 40.25) < 0.1 and int(clock["runners"]) == 3
-		and int(clock["activators"]) == 1, "CLOCK", str(clock))
 
 	# A kind goes out in a fixed field the writer masks without a word, so one past it aliases a
 	# smaller kind: game-zombie-zone sent HURT and AMMO as HELLO and MAP that way.

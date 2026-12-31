@@ -89,19 +89,6 @@ func _test_the_wire() -> void:
 
 	var torn := bytes.slice(0, bytes.size() / 2)
 	_check(not DrCourseDoc.decode(torn).ok, "half of it is refused, not built")
-
-	# A death carries how the body falls (gs-player-char's GSPlayerDeath), last and optional.
-	var fall := GSPlayerDeath.new()
-	fall.reaction = &"face_plant"
-	fall.roll_seed = 1234
-	fall.damage = 100.0
-	fall.direction = Vector3(1, 0, 0)
-	var died := DrEvents.read_death(GSNetReader.new(DrEvents.write_death(5, 6, DrGame.DIED_SHOT, fall)))
-	var carried: GSPlayerDeath = died.get("death")
-	_check(bool(died["ok"]) and carried != null and carried.reaction == &"face_plant" and carried.roll_seed == 1234
-		and carried.direction.distance_to(Vector3(1, 0, 0)) < 0.02, "a DEATH carries the fall the server picked")
-	var bare := DrEvents.read_death(GSNetReader.new(DrEvents.write_death(5, 6, DrGame.DIED_SHOT)))
-	_check(bool(bare["ok"]) and not bare.has("death"), "and one without a fall still reads")
 	_finished()
 
 

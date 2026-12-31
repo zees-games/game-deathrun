@@ -683,8 +683,6 @@ func _test_leaving() -> void:
 
 func _test_killcam_icon() -> void:
 	_section("the killcam banner shows the weapon's icon")
-	var fatal := DrEvents.read_death(GSNetReader.new(DrEvents.write_death(5, 6, DrGame.DIED_SHOT, null, &"rifle")))
-	_check(bool(fatal["ok"]) and fatal["weapon_id"] == &"rifle", "a DEATH carries the weapon id")
 	var client := DrClient.new()
 	client._build_killcam()
 	var kc := client.killcam
