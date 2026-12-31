@@ -20,7 +20,6 @@ extends "dr_client_world.gd"
 ## is the one that shows where your feet are against a trapdoor's edge.
 
 
-static var _who: RefCounted = GSNativeHooks.make(&"GSSimSides", "the camera fades no other player's body")
 ## What a shot sounds like, from the signal to the audio desk (gs-sim).
 static var _shots: Object = GSNativeHooks.make(&"GSSimDeathrunDraw", "no weapon is heard")
 
@@ -733,7 +732,7 @@ func _build_camera() -> void:
 	# mp_solidplayers is 0, and a body walking through you is exactly when it is needed.
 	_fade = GSCameraFade.new()
 	_fade.name = "Fade"
-	_fade.bodies_fn = _other_players
+	_fade.bodies_fn = GSSimSides.fade_bodies.bind(self)
 	camera.add_child(_fade)
 
 	if not game.view_rules.changed.is_connected(_on_view_rules_changed):
@@ -807,11 +806,6 @@ func toggle_view() -> void:
 
 	if hud != null:
 		hud.shout("third person" if third_person else "first person", 1.2)
-
-
-## Everybody but this player, for the camera fade.
-func _other_players() -> Array:
-	return _who.others(game.players, player) if game != null and _who != null else []
 
 
 ## What the third-person and spectator cameras stop against: the course and the props.
