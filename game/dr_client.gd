@@ -969,37 +969,6 @@ func _on_hit(point: Vector3, killed: bool, headshot: bool) -> void:
 	fx.call(&"play_body_hit", point, point - from)
 
 
-## Whether this client's own player is out and watching somebody.
-func is_spectating() -> bool:
-	return player != null and game != null and game.spectate != null \
-		and game.spectate.is_spectating(player.player_id)
-
-
-## The free-roam key: into a free camera while out, and back onto a player from it. On a
-## connected client the server decides (it owns the mode, and says no with a notice when
-## `mp_freeroam 0` or `mp_forcecamera` forbids it); offline the local world is the server.
-func toggle_roam() -> void:
-	if not is_spectating():
-		return
-
-	_free_cam = null
-	_roam_look = Vector2.ZERO
-
-	if bridge != null:
-		bridge.ask_roam()
-		return
-
-	var res := game.spectate.toggle_roam(player.player_id)
-
-	if not res.ok and chat != null:
-		chat.notice(res.error.message)
-
-
-func is_roaming() -> bool:
-	return game != null and game.spectate != null and player != null \
-		and game.spectate.is_roaming(player.player_id)
-
-
 ## The key an action is on, as the player has it bound.
 func _key(action: StringName) -> String:
 	if settings != null and settings.bindings != null:
@@ -1009,27 +978,6 @@ func _key(action: StringName) -> String:
 
 	var row := DrBindings.make().row_for_action(action)
 	return str(row.get("default", action))
-
-
-## Asks for the next or previous person to watch, or the other camera.
-func spectate_step(direction: int) -> void:
-	if audio != null:
-		var _heard := audio.click()
-
-	if bridge != null:
-		bridge.ask_spectate(direction)
-		return
-
-	if game == null or game.spectate == null or player == null:
-		return
-
-	var moved := game.spectate.step(player.player_id, direction)
-
-	if not moved.ok and chat != null:
-		chat.notice(moved.error.message)
-
-		if audio != null:
-			var _denied := audio.deny()
 
 
 func describe() -> Dictionary:
