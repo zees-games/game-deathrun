@@ -579,8 +579,8 @@ func announce_armed(player_id: StringName, weapon_id: StringName) -> void:
 # --- Server: the tick ------------------------------------------------------
 
 func server_tick(tick: int) -> void:
-	if DrSeatWire.net != null:
-		DrSeatWire.net.server_tick(self, tick, CLOCK_EVERY, DrEvents.Kind.CLOCK)
+	if _dr_net != null:
+		_dr_net.server_tick(self, tick, CLOCK_EVERY, DrEvents.Kind.CLOCK)
 
 
 func _clock_body() -> PackedByteArray:
@@ -642,32 +642,7 @@ func send_chat(peer_id: int, wire: Dictionary) -> void:
 ## message set and hashes it, and adding a fifty-hertz opaque blob buys nothing — the packet
 ## has its own header, sequence and validation in [GSVoicePacket].
 func receive_voice(peer_id: int, payload: PackedByteArray) -> GSResult:
-	if payload.is_empty():
-		return GSResult.fail(GSError.CODE_INVALID, "An empty voice frame.")
-
-	if net != null and net.is_server:
-		if peer_id <= 0 or player_for_peer(peer_id) == 0:
-			# A peer with nobody in the world. Refused rather than relayed: the router
-			# stamps the speaker from this id, so relaying one that belongs to nobody puts
-			# a voice in the game with no name on it.
-			return GSResult.fail(
-				GSError.CODE_FORBIDDEN, "That peer has nobody in the world."
-			)
-
-		# [b]One path or the other, never both.[/b] [GSGameModule] assigns
-		# `voice_relay_fn` to the services layer's `relay_voice`; a game that ALSO connected
-		# `voice_requested` to the same router would relay every frame twice — a doubled
-		# talk spurt, a doubled rate limit, and a sequence number the jitter buffer sees go
-		# backwards.
-		if voice_relay_fn.is_valid():
-			voice_relay_fn.call(peer_id, payload)
-		else:
-			voice_requested.emit(peer_id, payload)
-
-		return GSResult.success(null)
-
-	voice_arrived.emit(payload)
-	return GSResult.success(null)
+	return _dr_net.receive_voice(self, peer_id, payload)
 
 
 # --- Server: what a joining peer is told -----------------------------------
@@ -845,11 +820,7 @@ func refresh_player(session_id: int, display_name: String, avatar: GSAvatar) -> 
 ## written — and a zero-length event decodes on the far end as a valid message about
 ## nothing, which is the truncation bug this family has already paid for once.
 func _broadcast(kind: int, body: PackedByteArray) -> void:
-	if net == null or not net.is_server or body.is_empty():
-		return
-
-	for peer_id in _ready_peers.keys():
-		_tell(int(peer_id), kind, body)
+	_dr_net.broadcast(self, kind, body)
 
 
 ## One peer, and never zero.
@@ -858,10 +829,7 @@ func _broadcast(kind: int, body: PackedByteArray) -> void:
 ## straight through would send one player's private message to everybody. game-hungario
 ## shipped exactly that.
 func _tell(peer_id: int, kind: int, body: PackedByteArray) -> void:
-	if peer_id <= 0 or net == null or body.is_empty():
-		return
-
-	net.send(DrEvent.new(kind, body), peer_id)
+	_dr_net.tell(self, peer_id, kind, body)
 
 
 # --- Client: what it does with all that ------------------------------------
@@ -905,10 +873,7 @@ func send_voice(payload: PackedByteArray) -> void:
 
 
 func _ask(kind: int, body: PackedByteArray) -> void:
-	if net == null or net.is_server:
-		return
-
-	net.send(DrRequest.new(kind, body), 1)
+	_dr_net.ask(self, kind, body)
 
 
 ## A death: the fall goes on the player before anybody hears of it, so the client that draws it
