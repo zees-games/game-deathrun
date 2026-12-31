@@ -23,25 +23,3 @@ var _seen: bool = false
 func _setup_mirror() -> void:
 	if mirror != null:
 		mirror.bind(self, "dr_toy_net.gd", "toy")
-
-
-func _register_net_vars() -> void:
-	_setup_mirror()
-	replicate(&"net_position", GSNetVar.Type.VECTOR3_POSITION).interpolated()
-	# Nine bits an element, under a degree: nobody lines a ball up to a degree.
-	replicate(&"net_rotation", GSNetVar.Type.QUATERNION).bits(9).interpolated()
-	replicate(&"net_on", GSNetVar.Type.BOOL)
-	replicate(&"net_count", GSNetVar.Type.UINT).bits(8)
-
-
-## Authority only: the toy's state into the replicated fields.
-# native-twin: GSSimBodyMirror.pull
-func pull() -> void:
-	if mirror != null:
-		mirror.pull(self)
-
-
-# native-twin: GSSimBodyMirror.draw
-func _draw() -> void:
-	if mirror != null:
-		mirror.draw(self)
