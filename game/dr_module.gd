@@ -680,6 +680,7 @@ func _file_app_points(userid: int) -> void:
 		var _r := report_points(session, "dr_achievement")
 
 
+@warning_ignore("native_method_override")
 func _on_say_requested(peer_id: int, channel_id: StringName, text: String) -> void:
 	var said: GSResult = services.call("say", peer_id, channel_id, text)
 
