@@ -372,13 +372,11 @@ func _adopt(candidate: DrPlayer) -> void:  # hot-script: wiring once per adopted
 func _build_killcam() -> void:
 	killcam = DrKillcam.new()
 	killcam.name = "RoundKillcam"
-	killcam.players_fn = func() -> Dictionary: return game.players if game != null else {}
+	killcam.client = self
 	killcam.player_for_fn = func(key: StringName) -> Variant: return game.players.get(key) if game != null else null
-	killcam.own_fn = func() -> Variant: return player if net != null and net.is_running() else null
 	killcam.colour_fn = func(p: DrPlayer) -> Color: return game.side_colour(game.team_of(p.player_id))
 	killcam.seconds_fn = func() -> float: return _killcam_sec if _killcam_sec >= 0.0 else game.config.killcam_seconds
 	killcam.hide_while_playing = [hud, chat]
-	killcam.camera_mode_fn = func() -> int: return _killcam_camera
 	killcam.world_mask = _level_mask()
 	killcam.over.connect(func(_skipped: bool) -> void: _reveal_round())
 	add_child(killcam)

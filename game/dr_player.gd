@@ -437,7 +437,7 @@ func _make_marker() -> void:
 ## Draws this player's body for one frame at [param at]. Client side. Returns whether shown.
 ##
 ## Shown for everybody but the one the camera belongs to in first person, and anybody dead.
-## `DrClientBase.present_frame` draws everybody in one native call; this is one player's, for a killcam or a subclass.
+## `GSSimDeathrunDraw.present` draws everybody in one native call; this is one player's, for a killcam's first figure.
 func present_body(own_view: bool, at: Vector3, team_colour: Color, batch: GSHumanoidFigureBatch = null) -> bool:
 	if _draw == null:
 		return false
