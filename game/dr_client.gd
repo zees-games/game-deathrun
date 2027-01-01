@@ -546,6 +546,7 @@ func _build_audio() -> void:
 ## the bridge's signals instead (see [method _hear_the_wire]); both call the same [DrAudio]
 ## method with the same arguments, so offline and online can only differ in where a fact
 ## came from and never in what it sounds like.
+# hot-script: rules runs on a player, entity or button event. Per-tick work here: WRITE IT IN RUST.
 func _hear_the_world() -> void:
 	if game == null:
 		return

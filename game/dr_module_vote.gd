@@ -18,6 +18,7 @@ static func _number(value: float) -> String:
 ## One cvar, its default the value the world was built with, not a literal: a second copy would
 ## undo `defaults < JSON < environment < argv` (`DR_ROUND_SECONDS=240` reported as 300, then reset).
 ## [param at_least] refuses a lower value or a non-number with the reason; it never clamps.
+# hot-script: rules runs when a vote is started or cast. Per-tick work here: WRITE IT IN RUST.
 func _tunable(
 	cvar_name: String, current: float, description: String, apply: Callable, at_least: float = NAN,
 	at_most: float = NAN

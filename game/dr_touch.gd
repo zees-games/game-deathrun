@@ -78,6 +78,7 @@ func _pressed(id: StringName, down: bool) -> void:
 			use_fn.call(down)
 
 
+# hot-script: rules runs on a player, entity or button event. Per-tick work here: WRITE IT IN RUST.
 func _on_menu_button(at: Vector2) -> bool:
 	var button: Button = menu_button_fn.call() if menu_button_fn.is_valid() else null
 	return button != null and is_instance_valid(button) and button.visible and button.get_global_rect().has_point(at)
