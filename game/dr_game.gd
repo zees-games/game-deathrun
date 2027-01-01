@@ -294,8 +294,6 @@ func _build_spectate() -> void:
 	spectate.authoritative = authoritative
 	spectate.tick_rate = tick_rate
 	spectate.rules = spectate_rules
-	spectate.fixed_index_fn = func(_key: String) -> int:
-		return DrSpectate.OVERVIEW_SHOWDOWN if phase == Phase.SHOWDOWN else DrSpectate.OVERVIEW_FIELD
 	add_child(spectate)
 
 	# The config's number is only the starting point: from here `mp_forcecamera` is the rule.
