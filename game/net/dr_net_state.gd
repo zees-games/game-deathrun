@@ -1,8 +1,8 @@
 extends GSSimDrBridge
-const _io_result := GSResult
-const _identity_type := GSNetIdentity
-const _avatar_type := GSAvatar
-const _fps_command := GSFpsCommand
+var _io_result: Variant = GSResult
+var _identity_type: Variant = GSNetIdentity
+var _avatar_type: Variant = GSAvatar
+var _fps_command: Variant = GSFpsCommand
 var net: GSNetManager = null
 var link: Node = null
 var rtt_source: Callable = Callable()
