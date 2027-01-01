@@ -1,6 +1,6 @@
 ![Deathrun banner](https://raw.githubusercontent.com/zees-games/game-deathrun/main/docs/banner.png)
 
-A 3D multiplayer game for [Godot 4](https://godotengine.org/), built on [GameSpice](https://gamespice.net): most players are **runners** racing down a long course full of traps, while one or more **activators** stand beside it with a button for every trap and try to kill them. Whoever makes it to the end gets a weapon and fights the activators. This is inspired by the classic deathrun minigame maps!
+A 3D multiplayer game for [Godot 4.7+](https://godotengine.org/), built on [GameSpice](https://gamespice.net): most players are **runners** racing down a long course full of traps, while one or more **activators** stand beside it with a button for every trap and try to kill them. Whoever makes it to the end gets a weapon and fights the activators. This is inspired by the classic deathrun minigame maps!
 
 **This project and the assets under it are COMPLETELY OPEN SOURCE**. You are free to use, modify, and distribute them under the terms of the MIT license. The only thing not open source is the back-end web infrastructure. So if you opt into using your own authentication backend instead of integrating with GameSpice, you will need to build and integrate your own back-end infrastructure.
 
@@ -30,7 +30,7 @@ This game was built with Claude Code and has had little testing with real player
 
 Download the bundle from the [Releases page](https://github.com/zees-games/game-deathrun/releases). It needs nothing but Godot: every addon is already inside, copied at a pinned commit. Bundles are attached from the next release on; until the Releases page lists a `-bundle.zip`, use the developer path below.
 
-1. Install [Godot 4.7](https://godotengine.org/download).
+1. Install [Godot 4.7+](https://godotengine.org/download).
 2. Download `game-deathrun-<version>-bundle.zip` and unzip it.
 3. In Godot, choose Import, pick `project.godot` in the unzipped folder, and press play. The first open imports every asset, which takes a few minutes.
 
@@ -46,7 +46,7 @@ A plain `git clone` of this repository does not run on its own: the addons are s
 
 ### For developers: GameSpice bootstrap
 
-You need [Godot 4.7](https://godotengine.org/download). The game is built from many GameSpice addons, each in its own repository, so the easiest way to get everything is [gs-bootstrap](https://github.com/gamespice-platform/bootstrap). It clones every project and links the addons into each one:
+You need [Godot 4.7+](https://godotengine.org/download). The game is built from many GameSpice addons, each in its own repository, so the easiest way to get everything is [gs-bootstrap](https://github.com/gamespice-platform/bootstrap). It clones every project and links the addons into each one:
 
 ```bash
 git clone https://github.com/gamespice-platform/bootstrap.git
