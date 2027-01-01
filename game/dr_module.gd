@@ -219,11 +219,7 @@ func _game_load() -> GSResult:
 
 	# gs-game's "still loading": a seat behind its client's cover is neither hurt nor eliminated
 	# (see DrGame.harm_gate). Asked by player id, resolved to a peer through the bridge.
-	world.harm_gate = func(player_id: StringName) -> bool:
-		if bridge == null:
-			return true
-		var peer := int((bridge as DrNetBridge).peer_for_player(DrNetBridge.session_of(player_id)))
-		return peer <= 0 or can_peer_be_harmed(peer)
+	world.harm_gate = GSSimDamageGates.seat_harmed.bind(self)
 
 	# How well the stand-ins fight and react: gs-bot's `bot_difficulty` and its `bot_*`
 	# settings, on the world (`DrGame._aim_bot`, the activator's press).

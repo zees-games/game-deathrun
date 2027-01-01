@@ -180,18 +180,12 @@ func _build_combat() -> void:
 	# Which side an entity is on, or friendly fire is ON between two runners.
 	combat.resolver = GSDamageResolver.with_rules(rules)
 	combat.resolver.hit_groups = GSHitGroup.defaults()
-	combat.resolver.team_of = func(entity_id: int) -> int:
-		return team_of(entities.key_for_id(entity_id))
+	combat.resolver.team_of = GSSimDamageGates.side_of.bind(self)
 
 	# gs-game's "still loading": the one place every hurt passes (a trap's kill, the floor, a
 	# weapon), so a covered seat is neither hurt nor eliminated, and a round counts the living
 	# from health. An admin's slay or slap is the operator's word and passes.
-	combat.resolver.adjust = func(damage: GSDamage) -> void:
-		if damage.context.get("admin", false):
-			return
-
-		if not can_be_harmed(entities.key_for_id(damage.victim)):
-			damage.refuse("still loading")
+	combat.resolver.adjust = GSSimDamageGates.covered.bind(self)
 
 	# `add_child` IS the setup; calling it again doubled every boot line. See mg-smash-copter.
 	add_child(combat)
