@@ -297,7 +297,9 @@ func _test_the_carry() -> void:
 	# already stood them back up at the start.
 	await _press(game, activator, 3)
 	# The tell first: a trap waits trap_tell_seconds after its button before it moves.
-	_check(game.stage.is_telling(3, float(game.current_tick()) / float(TICK_RATE)) and rider.controller.state.position.y > before.y - 0.1,
+	var told: Dictionary = game.stage.traps[3]["spec"]["timing"]
+	var since := float(game.current_tick() - game.stage.fired[3]) / float(TICK_RATE)
+	_check(game.stage.fired[3] >= 0 and since < float(told["delay"]) and rider.controller.state.position.y > before.y - 0.1,
 		"pressed, the trap tells first, and nobody moves")
 	await _step(game, int((0.15 + game.config.trap_tell_seconds) * TICK_RATE))
 	_check(rider.controller.state.position.y < before.y - 0.8, "then they go down with it",
