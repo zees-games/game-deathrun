@@ -1432,7 +1432,7 @@ func _on_player_died(player: DrPlayer, damage: GSDamage) -> void:
 ## The fall a death gets: gs-player-char's reaction rule over the server's weights, seeded from
 ## the player and the tick, with the killing weapon's def (zee's sniper and launcher always throw
 ## the body). A trap kills "downward", which pushes nothing; the body just drops.
-func decide_death(player: DrPlayer, damage: GSDamage) -> GSPlayerDeath:
+func decide_death(player: DrPlayer, damage: GSDamage) -> GSPlayerDeath:  # hot-script: rules runs on a death. Per-tick work here: WRITE IT IN RUST.
 	if _weapon_defs.is_empty():
 		_weapon_defs = ZeeWeaponPack.table()
 	var direction := damage.direction
