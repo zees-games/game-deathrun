@@ -21,7 +21,7 @@ var client: Object = null
 var player_for_fn: Callable = Callable()
 
 ## `func(p: DrPlayer) -> Color`: the colour of the player's side.
-var colour_fn: Callable = func(_p: Node) -> Color: return Color.WHITE
+var colour_fn: Callable = func(_p: Node) -> Color: return Color.WHITE  # hot-script: hook callback for events, setup or a script override, not on a traced tick path. Per-tick work here: WRITE IT IN RUST.
 
 ## Weapon id -> Texture2D or null: the picture beside the weapon's name in the banner.
 var weapon_icon_fn: Callable = func(id: String) -> Texture2D: return DrWeaponIcons.shared.menu_texture(StringName(id))

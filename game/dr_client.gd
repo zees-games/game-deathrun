@@ -368,8 +368,8 @@ func _build_killcam() -> void:
 	killcam = DrKillcam.new()
 	killcam.name = "RoundKillcam"
 	killcam.client = self
-	killcam.player_for_fn = func(key: StringName) -> Variant: return game.players.get(key) if game != null else null
-	killcam.colour_fn = func(p: DrPlayer) -> Color: return game.side_colour(game.team_of(p.player_id))
+	killcam.player_for_fn = func(key: StringName) -> Variant: return game.players.get(key) if game != null else null  # hot-script: hook callback for events, setup or a script override, not on a traced tick path. Per-tick work here: WRITE IT IN RUST.
+	killcam.colour_fn = func(p: DrPlayer) -> Color: return game.side_colour(game.team_of(p.player_id))  # hot-script: hook callback for events, setup or a script override, not on a traced tick path. Per-tick work here: WRITE IT IN RUST.
 	killcam.seconds_fn = func() -> float: return _killcam_sec if _killcam_sec >= 0.0 else game.config.killcam_seconds
 	killcam.hide_while_playing = [hud, chat]
 	killcam.world_mask = _level_mask()
@@ -646,7 +646,7 @@ func ask_drop_weapon() -> void:
 ## owns every shot; what this is for is a gun that moves. A player whose weapon never
 ## deploys, never reloads and never kicks is a player who cannot tell a weapon that is ready
 ## from one that is not.
-func _arm_locally(weapon_id: StringName = &"") -> void:
+func _arm_locally(weapon_id: StringName = &"") -> void:  # hot-script: rules not on a traced tick path (events, setup or a script override). Per-tick work here: WRITE IT IN RUST.
 	if player == null:
 		return
 
@@ -833,11 +833,11 @@ func _build_touch() -> void:
 	if not GSPlatform.has_touch():
 		return
 	_touch = DrTouch.new()
-	_touch.use_fn = func(down: bool) -> void: _use = down and not _covered()
-	_touch.sampler_fn = func() -> GSFpsSampler:
+	_touch.use_fn = func(down: bool) -> void: _use = down and not _covered()  # hot-script: hook callback for events, setup or a script override, not on a traced tick path. Per-tick work here: WRITE IT IN RUST.
+	_touch.sampler_fn = func() -> GSFpsSampler:  # hot-script: hook callback for events, setup or a script override, not on a traced tick path. Per-tick work here: WRITE IT IN RUST.
 		return _sampler if not _offline else (player.sampler if player != null else null)
 	_touch.live_fn = Callable(self, &"touch_live")
-	_touch.menu_button_fn = func() -> Button:
+	_touch.menu_button_fn = func() -> Button:  # hot-script: hook callback for events, setup or a script override, not on a traced tick path. Per-tick work here: WRITE IT IN RUST.
 		var menu: Object = settings.menu if settings != null else null
 		return menu.menu_button if menu != null else null
 	_touch.build(hud, game.mobile_rules, touch_layout().buttons(), platform)

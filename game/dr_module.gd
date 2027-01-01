@@ -488,7 +488,7 @@ func _bind_config(world: DrGame) -> GSResult:
 	workbench.restart_round_fn = func(_args: Variant) -> GSResult:
 		world.start()
 		return GSResult.success("round restarted")
-	workbench.permit_fn = func(actor: Variant, flag: String) -> bool:
+	workbench.permit_fn = func(actor: Variant, flag: String) -> bool:  # hot-script: hook callback for events, setup or a script override, not on a traced tick path. Per-tick work here: WRITE IT IN RUST.
 		return server != null and server.admins != null and actor is String \
 			and bool(server.admins.uid_has_permission(actor, flag))
 	for set: GSProfileSet in binder.profile_sets():
@@ -650,7 +650,7 @@ func _wire_progress(world: DrGame) -> void:
 	# Filed under gs-game's stable per-server key (guests too), so it outlives the connection
 	# and a restart; see [DrProgress].
 	if world.progress != null:
-		world.progress.durable_key_fn = func(id: StringName) -> String:
+		world.progress.durable_key_fn = func(id: StringName) -> String:  # hot-script: hook callback for events, setup or a script override, not on a traced tick path. Per-tick work here: WRITE IT IN RUST.
 			var session: GSClientSession = server.session_by_userid(DrNetBridge.session_of(id)) \
 				if server != null else null
 			return String(stats_feed.key_for(session)) if session != null and stats_feed != null else ""

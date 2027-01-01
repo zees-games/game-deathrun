@@ -305,8 +305,8 @@ func setup(directory: String, report: bool) -> GSResult:
 		{"stat": String(END_KILLS), "weight": 1.0},
 		{"stat": String(DEATHS), "weight": -0.25},
 	]
-	rank.record_fn = func(who: Variant, stat: StringName, value: float) -> void: record(StringName(str(who)), stat, value)
-	rank.key_fn = func(who: Variant) -> StringName: return _key(StringName(str(who)))
+	rank.record_fn = func(who: Variant, stat: StringName, value: float) -> void: record(StringName(str(who)), stat, value)  # hot-script: hook callback for events, setup or a script override, not on a traced tick path. Per-tick work here: WRITE IT IN RUST.
+	rank.key_fn = func(who: Variant) -> StringName: return _key(StringName(str(who)))  # hot-script: hook callback for events, setup or a script override, not on a traced tick path. Per-tick work here: WRITE IT IN RUST.
 
 	return link.start().wrap("deathrun's stats-to-achievements link")
 
