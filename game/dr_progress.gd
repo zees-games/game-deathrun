@@ -373,6 +373,7 @@ func report_kill(killer: int, victim: int, weapon: String) -> void:
 		var _ok := feed.report_kill(killer, victim, weapon)
 
 
+# hot-script: rules runs on an event: a finish, press, kill or unlock. Per-tick work here: WRITE IT IN RUST.
 func _key(player_id: StringName) -> StringName:
 	if _keys.has(player_id):
 		return _keys[player_id]
